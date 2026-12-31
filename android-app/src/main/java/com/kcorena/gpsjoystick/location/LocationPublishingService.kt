@@ -55,7 +55,7 @@ class LocationPublishingService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            ACTION_SHOW_OVERLAY -> overlay.show()
+            ACTION_START, ACTION_SHOW_OVERLAY -> overlay.show()
             ACTION_HIDE_OVERLAY -> overlay.hide()
         }
         if (intent?.action == ACTION_STOP) {

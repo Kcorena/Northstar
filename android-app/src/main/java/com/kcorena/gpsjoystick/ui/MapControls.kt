@@ -83,31 +83,36 @@ internal fun MapUtilityButtons(
     onFocusCurrent: () -> Unit,
     onRestoreRealLocation: () -> Unit,
     modifier: Modifier = Modifier,
-    currentPoint: GeoPoint? = null,
-    canTeleport: Boolean = false,
-    onPin: () -> Unit = {},
+    currentPoint: GeoPoint,
+    pinnedPoint: GeoPoint?,
+    onFocusPin: (GeoPoint) -> Unit,
 ) {
     var focusing by rememberSaveable { mutableStateOf(false) }
-    if (focusing) AlertDialog(
-        onDismissRequest = { focusing = false },
-        title = { Text("回到当前虚拟位置？") },
-        text = { Text("仅移动地图视角，虚拟坐标保持不变。" +
-            (currentPoint?.let { String.format(Locale.US, "\n%.6f, %.6f", it.latitude, it.longitude) } ?: "")) },
-        confirmButton = { TextButton({ focusing = false; onFocusCurrent() }) { Text("回到当前位置") } },
-        dismissButton = { TextButton({ focusing = false }) { Text("取消") } },
-    )
+    var viewingPin by rememberSaveable(pinnedPoint) { mutableStateOf(false) }
     var restoring by rememberSaveable { mutableStateOf(false) }
-    if (restoring || focusing) KeepDialogClear()
+    if (viewingPin && pinnedPoint != null) {
+        NorthstarDialog(
+            R.drawable.ic_pin_target, "查看图钉位置？", { viewingPin = false },
+            "图钉居中", { viewingPin = false; onFocusPin(pinnedPoint) },
+        ) {
+            Text("只移动地图视角，虚拟位置保持不变。")
+            Coordinates(pinnedPoint)
+        }
+    }
+    if (focusing) {
+        NorthstarDialog(
+            R.drawable.ic_focus, "回到虚拟位置？", { focusing = false },
+            "回到当前位置", { focusing = false; onFocusCurrent() },
+        ) {
+            Text("将地图对准当前虚拟位置，保留图钉。")
+            Coordinates(currentPoint)
+        }
+    }
     if (restoring) {
-        AlertDialog(
-            onDismissRequest = { restoring = false },
-            title = { Text("还原到真实位置？") },
-            text = { Text("当前路线会结束。获取真实位置后，将以该位置重新启动虚拟定位。") },
-            confirmButton = {
-                TextButton(onClick = { restoring = false; onRestoreRealLocation() }) { Text("还原") }
-            },
-            dismissButton = { TextButton(onClick = { restoring = false }) { Text("取消") } },
-        )
+        NorthstarDialog(
+            R.drawable.ic_restore, "还原到真实位置？", { restoring = false },
+            "确认还原", { restoring = false; onRestoreRealLocation() },
+        ) { Text("当前路线会结束。获取真实位置后，将从那里重新启动虚拟定位。") }
     }
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         restoreStatus?.let {
@@ -118,7 +123,7 @@ internal fun MapUtilityButtons(
         }
         Surface(shape = CircleShape, color = Mist, shadowElevation = 4.dp) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                ToolIcon(R.drawable.ic_pin_target, "传送到图钉位置", onPin, enabled = canTeleport)
+                ToolIcon(R.drawable.ic_pin_target, "查看图钉位置", { viewingPin = true }, enabled = pinnedPoint != null)
                 HorizontalDivider(Modifier.width(22.dp))
                 ToolIcon(R.drawable.ic_focus, "回到当前虚拟位置", { focusing = true })
                 HorizontalDivider(Modifier.width(22.dp))

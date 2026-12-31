@@ -14,18 +14,14 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.background
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.TextButton
+import com.kcorena.gpsjoystick.ui.NorthstarDialog
+import com.kcorena.gpsjoystick.ui.Ink
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -131,6 +127,13 @@ class MainActivity : ComponentActivity() {
         map?.cancelTransitions()
         positionHeading()
         if (search) jumpTo(LatLng(point.latitude, point.longitude), 15.5, mapView.height * .25)
+    }
+
+    private fun focusPin(point: GeoPoint) {
+        val ready = map ?: return
+        // Keep the preview open so a moving location cannot recenter the next frame.
+        previewPoint(point, search = false)
+        jumpTo(LatLng(point.latitude, point.longitude), ready.cameraPosition.zoom)
     }
 
     private var multiPointDraft by mutableStateOf<List<GeoPoint>>(emptyList())
@@ -327,6 +330,7 @@ class MainActivity : ComponentActivity() {
                             exportLaunchers.getValue(format).launch("Northstar-${LocalDate.now()}.${format.extension}")
                         },
                         restoreStatus = restoreStatus,
+                        onFocusPin = ::focusPin,
                         onFocusCurrent = { pendingMapPoint = null; centerCurrent() },
                         onRestoreRealLocation = ::requestRestoreRealLocation,
                         onToggleOverlay = ::toggleOverlay,
@@ -681,6 +685,7 @@ private fun NorthstarScreen(
     onDeleteRoute: (String) -> Unit,
     onImportBackup: () -> Unit,
     onExportBackup: (ExportFormat) -> Unit,
+    onFocusPin: (GeoPoint) -> Unit,
     onFocusCurrent: () -> Unit,
     onRestoreRealLocation: () -> Unit,
     onToggleOverlay: () -> Unit,
@@ -694,16 +699,13 @@ private fun NorthstarScreen(
         ) { teleportTarget = null; onTeleport(target) }
     }
     savedRouteTarget?.let { route ->
-        AlertDialog(
-            onDismissRequest = { savedRouteTarget = null },
-            title = { Text("前往路线起点？") },
-            text = { Text("将传送到「${route.name}」的起点并开始行走。") },
-            confirmButton = { TextButton({ savedRouteTarget = null; onUseSavedRoute(route) }) { Text("传送并开始") } },
-            dismissButton = { TextButton({ savedRouteTarget = null }) { Text("取消") } },
-        )
+        NorthstarDialog(
+            R.drawable.ic_course, "前往路线起点？", { savedRouteTarget = null },
+            "传送并开始", { savedRouteTarget = null; onUseSavedRoute(route) },
+        ) { Text("将虚拟位置移到「${route.name}」的起点，随后开始行走。") }
     }
     var favoriteDraft by remember { mutableStateOf<FavoriteDraft?>(null) }
-    if (showLibrary || savedRouteTarget != null || teleportTarget != null || favoriteDraft != null) {
+    if (showLibrary) {
         com.kcorena.gpsjoystick.ui.KeepDialogClear()
     }
     Scaffold(containerColor = Color.Transparent) { padding ->
@@ -747,8 +749,8 @@ private fun NorthstarScreen(
                 restoreStatus = restoreStatus,
                 onFocusCurrent = onFocusCurrent,
                 currentPoint = state.point,
-                canTeleport = pinnedPoint != null && multiPointDraft.isEmpty(),
-                onPin = { teleportTarget = pinnedPoint },
+                pinnedPoint = pinnedPoint.takeIf { multiPointDraft.isEmpty() },
+                onFocusPin = onFocusPin,
                 onRestoreRealLocation = onRestoreRealLocation,
                 modifier = Modifier.align(Alignment.CenterEnd).padding(16.dp),
             )
@@ -816,7 +818,8 @@ private fun NorthstarScreen(
         )
     }
     favoriteDraft?.let { draft ->
-        FavoriteNameDialog(
+        NameDialog(
+            creating = true,
             initial = draft.suggestedName,
             onDismiss = { favoriteDraft = null },
             onConfirm = { name ->
@@ -855,14 +858,14 @@ private fun LibraryDialog(
         )
     }
     renamePoint?.let { id ->
-        RenameDialog(
+        NameDialog(
             initial = points.firstOrNull { it.id == id }?.name.orEmpty(),
             onDismiss = { renamePoint = null },
             onConfirm = { onRenamePoint(id, it); renamePoint = null },
         )
     }
     renameRoute?.let { id ->
-        RenameDialog(
+        NameDialog(
             initial = routes.firstOrNull { it.id == id }?.name.orEmpty(),
             onDismiss = { renameRoute = null },
             onConfirm = { onRenameRoute(id, it); renameRoute = null },
@@ -871,47 +874,20 @@ private fun LibraryDialog(
 }
 
 @Composable
-private fun RenameDialog(initial: String, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
+private fun NameDialog(
+    initial: String, onDismiss: () -> Unit, onConfirm: (String) -> Unit, creating: Boolean = false,
+) {
     var value by rememberSaveable(initial) { mutableStateOf(initial) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("重命名") },
-        text = {
-            BasicTextField(
-                value = value,
-                onValueChange = { value = it },
-                modifier = Modifier.fillMaxWidth().background(Color(0xFFF0F3F2), RoundedCornerShape(8.dp)).padding(12.dp),
-            )
-        },
-        confirmButton = {
-            TextButton(onClick = { if (value.isNotBlank()) onConfirm(value.trim()) }) { Text("保存") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
-    )
-}
-
-@Composable
-private fun FavoriteNameDialog(initial: String, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
-    var value by rememberSaveable(initial) { mutableStateOf(initial) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("收藏名称") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("请先为这个收藏命名")
-                BasicTextField(
-                    value = value,
-                    onValueChange = { value = it },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(Color(0xFFF0F3F2), RoundedCornerShape(8.dp))
-                        .padding(12.dp),
-                )
-            }
-        },
-        confirmButton = {
-            Button(onClick = { if (value.isNotBlank()) onConfirm(value.trim()) }) { Text("收藏") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
-    )
+    NorthstarDialog(
+        R.drawable.ic_star, if (creating) "收藏名称" else "重命名", onDismiss,
+        if (creating) "收藏" else "保存", { onConfirm(value.trim()) }, enabled = value.isNotBlank(),
+    ) {
+        BasicTextField(
+            value = value,
+            onValueChange = { value = it },
+            singleLine = true,
+            textStyle = androidx.compose.material3.MaterialTheme.typography.bodyLarge.copy(color = Ink),
+            modifier = Modifier.fillMaxWidth().background(Color(0xFFEAF3EE), RoundedCornerShape(16.dp)).padding(15.dp),
+        )
+    }
 }

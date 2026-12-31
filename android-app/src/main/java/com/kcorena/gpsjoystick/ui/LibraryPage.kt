@@ -61,26 +61,18 @@ internal fun LibraryPage(
     var showRoutes by rememberSaveable { mutableStateOf(false) }
     var search by rememberSaveable { mutableStateOf("") }
     var exporting by rememberSaveable { mutableStateOf(false) }
-    if (exporting) AlertDialog(
-        onDismissRequest = { exporting = false },
-        title = { Text("导出收藏") },
-        text = {
-            LazyColumn {
-                item { Text("${points.size} 个地点 · ${routes.size} 条路线", color = Muted) }
-                items(ExportFormat.entries) { format ->
-                    Column(Modifier.fillMaxWidth().clickable {
-                        exporting = false
-                        onExport(format)
-                    }.padding(vertical = 12.dp)) {
-                        Text(format.label, color = Pine, fontWeight = FontWeight.SemiBold)
-                        Text(format.detail, style = MaterialTheme.typography.bodySmall, color = Muted)
-                    }
-                    HorizontalDivider()
+    if (exporting) NorthstarDialog(R.drawable.ic_export, "导出收藏", { exporting = false }) {
+        Text("${points.size} 个地点 · ${routes.size} 条路线", color = Muted)
+        ExportFormat.entries.forEach { format ->
+            Surface(onClick = { exporting = false; onExport(format) },
+                shape = RoundedCornerShape(16.dp), color = Color(0xFFEAF4EE)) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
+                    Text(format.label, color = Pine, fontWeight = FontWeight.SemiBold)
+                    Text(format.detail, style = MaterialTheme.typography.bodySmall, color = Muted)
                 }
             }
-        },
-        confirmButton = { TextButton({ exporting = false }) { Text("取消") } },
-    )
+        }
+    }
     var sorting by remember { mutableStateOf(false) }
     // A new sort starts at its first row in the same frame. Reusing the old state
     // anchors its first visible key, then jumps once more when scrolling to zero.
@@ -120,7 +112,7 @@ internal fun LibraryPage(
                 Spacer(Modifier.weight(1f))
                 Box {
                     ToolIcon(R.drawable.ic_sort, "排序，${order.label}", { sorting = true })
-                    DropdownMenu(sorting, { sorting = false }) {
+                    DropdownMenu(sorting, { sorting = false }, shape = RoundedCornerShape(20.dp), containerColor = Mist) {
                         LibraryOrder.entries.forEach { item ->
                             DropdownMenuItem({ Text(item.label, color = if (order == item) Pine else Ink) }, {
                                 order = item
@@ -180,7 +172,7 @@ private fun LibraryRow(name: String, detail: String, route: Boolean, use: () -> 
         }
         Box {
             ToolIcon(R.drawable.ic_more, "$name 的操作", { menu = true }, Muted)
-            DropdownMenu(menu, { menu = false }) {
+            DropdownMenu(menu, { menu = false }, shape = RoundedCornerShape(20.dp), containerColor = Mist) {
                 DropdownMenuItem({ Text(if (route) "开始路线" else "在地图上查看") }, { menu = false; use() })
                 DropdownMenuItem({ Text("重命名") }, { menu = false; rename() })
                 DropdownMenuItem({ Text("删除", color = MaterialTheme.colorScheme.error) }, { menu = false; deleting = true })
@@ -188,10 +180,10 @@ private fun LibraryRow(name: String, detail: String, route: Boolean, use: () -> 
         }
     }
     HorizontalDivider(Modifier.padding(start = 48.dp), color = Color(0xFFE2EBE6))
-    if (deleting) AlertDialog(onDismissRequest = { deleting = false },
-        title = { Text("删除收藏？") }, text = { Text(name) },
-        confirmButton = { TextButton({ deleting = false; delete() }) { Text("删除", color = MaterialTheme.colorScheme.error) } },
-        dismissButton = { TextButton({ deleting = false }) { Text("取消") } })
+    if (deleting) NorthstarDialog(
+        R.drawable.ic_star, "删除收藏？", { deleting = false },
+        "删除", { deleting = false; delete() }, destructive = true,
+    ) { Text(name) }
 }
 
 @Composable

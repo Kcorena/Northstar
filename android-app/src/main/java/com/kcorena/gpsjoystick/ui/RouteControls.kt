@@ -22,7 +22,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import com.kcorena.gpsjoystick.R
 import com.kcorena.gpsjoystick.domain.GeoPoint
 import com.kcorena.gpsjoystick.domain.Geodesy
@@ -51,7 +50,7 @@ internal fun RouteGlyph(multi: Boolean) {
 }
 
 @Composable
-private fun DialBadge(multi: Boolean? = null) {
+internal fun DialBadge(multi: Boolean? = null, icon: Int? = null) {
     Box(Modifier.size(46.dp), contentAlignment = Alignment.Center) {
         Canvas(Modifier.matchParentSize()) {
             drawCircle(Brush.verticalGradient(listOf(Color.White, Color(0xFFE4F2EC))))
@@ -64,7 +63,7 @@ private fun DialBadge(multi: Boolean? = null) {
                         (if (major) 1.5f else 1f).dp.toPx(), StrokeCap.Round)
                 }
             }
-            if (multi == null) {
+            if (multi == null && icon == null) {
                 drawCircle(Pine, 13.dp.toPx())
                 rotate(35f) {
                     val tip = androidx.compose.ui.graphics.Path().apply {
@@ -78,7 +77,8 @@ private fun DialBadge(multi: Boolean? = null) {
                 }
             }
         }
-        if (multi != null) RouteGlyph(multi)
+        if (icon != null) Icon(painterResource(icon), null, Modifier.size(22.dp), tint = Pine)
+        else if (multi != null) RouteGlyph(multi)
     }
 }
 
@@ -157,18 +157,13 @@ internal fun PointActionPanel(
 
 @Composable
 internal fun RouteActionDialog(points: List<GeoPoint>, onDismiss: () -> Unit, onFavorite: () -> Unit) {
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(shape = RoundedCornerShape(26.dp), color = Mist) {
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp)) {
-                RouteSummary(points, onFavorite)
-                Spacer(Modifier.height(14.dp))
-                HorizontalDivider()
-                listOf("起点" to points.first(), "终点" to points.last()).forEach { (label, point) ->
-                    Text(String.format(Locale.US, "%s   %.5f, %.5f", label, point.latitude, point.longitude),
-                        Modifier.padding(top = 12.dp), color = Muted, fontSize = 14.sp)
-                }
-                TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) { Text("返回地图") }
-            }
+    NorthstarDialog(
+        R.drawable.ic_course, if (points.size == 2) "两点直达" else "多点路线", onDismiss,
+        "收藏路线", onFavorite, cancel = "返回地图",
+    ) {
+        Text("全程 ${routeDistance(points)}  ·  ${points.size - 1} 段", color = Ink)
+        listOf("起点" to points.first(), "终点" to points.last()).forEach { (label, point) ->
+            Text(String.format(Locale.US, "%s   %.5f, %.5f", label, point.latitude, point.longitude))
         }
     }
 }
@@ -194,19 +189,11 @@ internal fun MultiPointBar(
 
 @Composable
 internal fun TeleportDialog(from: GeoPoint, to: GeoPoint, routing: Boolean, dismiss: () -> Unit, confirm: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = dismiss,
-        title = { Text("传送到图钉位置？") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(String.format(Locale.US, "%.6f, %.6f", to.latitude, to.longitude))
-                Text("距离当前位置 ${routeDistance(listOf(from, to))}", color = Muted)
-                if (routing) Text("传送会结束当前路线。", color = MaterialTheme.colorScheme.error)
-            }
-        },
-        confirmButton = { TextButton(confirm) { Text("确认传送") } },
-        dismissButton = { TextButton(dismiss) { Text("取消") } },
-    )
+    NorthstarDialog(R.drawable.ic_course, "传送虚拟位置？", dismiss, "确认传送", confirm) {
+        Text("将虚拟位置移到所选地点，相距 ${routeDistance(listOf(from, to))}。")
+        Coordinates(to)
+        if (routing) Text("传送会结束当前路线。", color = MaterialTheme.colorScheme.error)
+    }
 }
 
 @Composable

@@ -14,6 +14,7 @@ import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.core.content.edit
 import com.kcorena.gpsjoystick.MainActivity
 import com.kcorena.gpsjoystick.NorthstarApplication
@@ -27,6 +28,8 @@ class JoystickOverlayController(
     private val windowManager = context.getSystemService(WindowManager::class.java)
     private val preferences = context.getSharedPreferences("joystick_overlay", Context.MODE_PRIVATE)
     private var container: FrameLayout? = null
+    private var stopPrompt: View? = null
+    private val dismissStop = Runnable { dismissStopPrompt() }
     private var parameters: WindowManager.LayoutParams? = null
     val joystick: JoystickView?
         get() = container?.findViewById(R.id.virtual_joystick)
@@ -67,7 +70,7 @@ class JoystickOverlayController(
             ).send()
         }
         layout.findViewById<View>(R.id.overlay_end_route).setOnClickListener {
-            if (app.activeRoute.value.isNotEmpty()) app.cancelRoute()
+            confirmRouteStop(layout)
         }
         val dragHandle = layout.findViewById<View>(R.id.joystick_drag_handle)
 
@@ -103,7 +106,69 @@ class JoystickOverlayController(
         return true
     }
 
+    // The confirm target is below the stop key, so a double tap cannot end a route.
+    private fun confirmRouteStop(layout: FrameLayout) {
+        val route = app.activeRoute.value
+        if (route.isEmpty() || stopPrompt != null) return
+        fun pill(color: Int) = GradientDrawable().apply {
+            cornerRadius = dp(24).toFloat()
+            setColor(color)
+        }
+        val prompt = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            isClickable = true
+            setPadding(dp(6), dp(12), dp(6), dp(7))
+            background = pill(0xFFFAFFFC.toInt()).apply { setStroke(dp(1), 0xFFCEE4D9.toInt()) }
+            elevation = dp(3).toFloat()
+        }
+        prompt.addView(TextView(context).apply {
+            text = "结束路线？"
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setTextColor(0xFF103D33.toInt())
+            setPadding(0, 0, 0, dp(10))
+        })
+        val actions = LinearLayout(context).apply { gravity = Gravity.CENTER }
+        fun action(label: String, fill: Int, ink: Int, click: () -> Unit) {
+            val button = TextView(context).apply {
+                text = label
+                textSize = 13f
+                gravity = Gravity.CENTER
+                setTextColor(ink)
+                background = pill(fill)
+                isFocusable = true
+                setOnClickListener { click() }
+            }
+            actions.addView(button, LinearLayout.LayoutParams(0, dp(46), 1f).apply {
+                marginStart = dp(2)
+                marginEnd = dp(2)
+            })
+        }
+        action("取消", 0xFFE5F1EA.toInt(), 0xFF066553.toInt()) { dismissStopPrompt() }
+        action("结束", 0xFFB13E30.toInt(), Color.WHITE) {
+            if (stopPrompt === prompt && route === app.activeRoute.value) app.cancelRoute()
+            dismissStopPrompt()
+        }
+        prompt.addView(actions, LinearLayout.LayoutParams(-1, -2))
+        stopPrompt = prompt
+        joystick?.visibility = View.INVISIBLE
+        layout.findViewById<View>(R.id.overlay_end_route).isEnabled = false
+        layout.addView(prompt, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
+        prompt.postDelayed(dismissStop, 8000L)
+    }
+
+    private fun dismissStopPrompt() {
+        val prompt = stopPrompt ?: return
+        prompt.removeCallbacks(dismissStop)
+        container?.removeView(prompt)
+        joystick?.visibility = View.VISIBLE
+        container?.findViewById<View>(R.id.overlay_end_route)?.isEnabled = true
+        stopPrompt = null
+    }
+
     fun hide() {
+        dismissStopPrompt()
         container?.let { view ->
             try {
                 windowManager.removeView(view)
@@ -117,10 +182,12 @@ class JoystickOverlayController(
     }
 
     fun coveredByDialog(covered: Boolean) {
+        if (covered) dismissStopPrompt()
         container?.visibility = if (covered) View.GONE else View.VISIBLE
     }
 
     fun updateRoute(active: Boolean) {
+        dismissStopPrompt()
         joystick?.routeLocked = active
         container?.findViewById<View>(R.id.overlay_end_route)?.visibility = if (active) View.VISIBLE else View.GONE
     }

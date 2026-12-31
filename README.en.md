@@ -14,7 +14,7 @@ Download the signed APK from [Releases](https://github.com/Kcorena/Northstar/rel
 
 1. Pick a point on the map or search for an address or `latitude, longitude`. Tap **传送到此处** to set the starting position.
 2. Select a destination and tap **两点直达** to travel in a straight line. For a longer route, choose **多点规划** and add waypoints by tapping the map or searching. Use **撤销** to undo a stop and **开始** to start. Segments connect the points directly, without road routing.
-3. Tap **开启摇杆** and allow the overlay to steer from another app. The outer ring sets the bearing, which stays fixed when you lift your finger. Tap the center to pause or resume. Set the speed on the main screen from 0.5 to 5.0 m/s in 0.5 m/s steps.
+3. The floating joystick appears by default when a session starts. If permission is missing, tap **开启摇杆** and allow the overlay. The outer ring sets the bearing, which stays fixed when you lift your finger. Tap the center to pause or resume. Set the speed on the main screen from 0.5 to 5.0 m/s in 0.5 m/s steps.
 4. Tap the status row or swipe down on it to collapse the panel. Tap again or swipe up to bring the speed control back.
 5. Tap **停止虚拟定位** to restore normal location updates. Pausing keeps the simulated position active. Closing the joystick only hides the overlay.
 
@@ -22,11 +22,11 @@ Download the signed APK from [Releases](https://github.com/Kcorena/Northstar/rel
 
 The map follows the simulated position while walking. A fading cone and chevron show the heading on a north-up map. Drag the six-dot handle to move the joystick, or tap the arrow to return to the map.
 
-Pause, resume or end a route beside the route summary. In another app, tap the joystick center to pause or resume and the square above it to end the route. The ring ignores direction changes and provides no haptics throughout a route, including pauses. Ending a route or reaching the destination holds the last position and restores manual steering.
+Pause, resume or end a route beside the route summary. In another app, tap the joystick center to pause or resume and the red square above it to request a stop. Tap **结束** to confirm. Cancel or wait eight seconds to leave the route running or paused as before. The ring ignores direction changes and provides no haptics throughout a route, including pauses. Ending a route or reaching the destination holds the last position and restores manual steering.
 
 ### Pins and favorites
 
-Tap the map to drop a pin without moving the view. Choosing a search result or saved place centers it. The pin button on the right lets you check the coordinates and distance before teleporting. Confirming the crosshair action recenters the view on your simulated position and keeps the pin. The curved arrow restores your real position after confirmation.
+Tap the map to drop a pin without moving the view. Choosing a search result or saved place centers it. The pin button centers the last selected point. The crosshair returns the view to your simulated position. Both ask for confirmation and only move the camera. To change your simulated position, tap **传送到此处** on the point panel and confirm the coordinates and distance. The curved arrow restores your real position after confirmation.
 
 Tap the star to save a place or route. Open **我的收藏** from the bookmark beside search. Filter by name or sort by name or saved order in either direction. **导入** detects the file format and skips duplicates and history. **导出** offers four choices.
 
