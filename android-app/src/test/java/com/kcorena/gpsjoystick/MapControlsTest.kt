@@ -7,11 +7,45 @@ import com.kcorena.gpsjoystick.domain.GeoPoint
 import com.kcorena.gpsjoystick.domain.LocationController
 import com.kcorena.gpsjoystick.domain.LocationState
 import com.kcorena.gpsjoystick.ui.routeDistance
+import com.kcorena.gpsjoystick.ui.libraryItems
+import com.kcorena.gpsjoystick.ui.LibraryOrder
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.*
 import org.junit.Test
 
 class MapControlsTest {
+    @Test
+    fun dialHasFortyEightTicksAndWrapsAtNorth() {
+        assertEquals(0, com.kcorena.gpsjoystick.domain.JoystickMath.dialTick(359.9))
+        assertEquals(12, com.kcorena.gpsjoystick.domain.JoystickMath.dialTick(90.0))
+        assertEquals(48, (0..359).map { com.kcorena.gpsjoystick.domain.JoystickMath.dialTick(it.toDouble()) }.distinct().size)
+    }
+
+    @Test
+    fun savedOrderIsNotChangedBySortingAndFiltering() {
+        val names = listOf("B", "C", "A")
+        assertEquals(listOf("A", "C", "B"), libraryItems(names, LibraryOrder.NEWEST, "") { it })
+        assertEquals(names, libraryItems(names, LibraryOrder.OLDEST, "") { it })
+        assertEquals(listOf("A", "B", "C"), libraryItems(names, LibraryOrder.AZ, "") { it })
+        assertEquals(listOf("C", "B", "A"), libraryItems(names, LibraryOrder.ZA, "") { it })
+        assertEquals(listOf("C"), libraryItems(names, LibraryOrder.AZ, "c") { it })
+    }
+
+    @Test
+    fun manualPauseResumeKeepsBearingAndMovesAfterResume() = runTest {
+        val state = LocationState(origin, bearingDegrees = 90.0, elapsedRealtimeNanos = 1L)
+        val controller = LocationController(this, state)
+        repeat(2) {
+            controller.toggleRunning()
+            assertTrue(controller.state.value.running)
+            val after = com.kcorena.gpsjoystick.domain.MovementEngine.advance(controller.state.value, 1_000_000_001L, 1000L)
+            assertTrue(after.point.longitude > origin.longitude)
+            controller.toggleRunning()
+            assertFalse(controller.state.value.running)
+            assertEquals(90.0, controller.state.value.bearingDegrees, 0.0)
+        }
+    }
+
     private val origin = GeoPoint(0.0, 0.0)
     private val east = GeoPoint(0.0, 0.001)
 

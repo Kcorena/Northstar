@@ -28,7 +28,7 @@ class LocationPublishingService : Service() {
     private lateinit var app: NorthstarApplication
     private lateinit var daemon: RootDaemonClient
     private var synchronizationJob: Job? = null
-    private var explicitStop = false
+    @Volatile private var explicitStop = false
     private var retainErrorOnDestroy = false
     private lateinit var overlay: JoystickOverlayController
 
@@ -38,6 +38,11 @@ class LocationPublishingService : Service() {
         app.updatePublishingServiceRunning(true)
         daemon = app.daemonClient
         overlay = JoystickOverlayController(this, app)
+        serviceScope.launch(Dispatchers.Main.immediate) {
+            app.controller.state.collect { state ->
+                overlay.updateState(state.bearingDegrees, state.running)
+            }
+        }
         createNotificationChannel()
         startForeground(NOTIFICATION_ID, buildNotification())
     }
@@ -51,7 +56,10 @@ class LocationPublishingService : Service() {
             requestExplicitStop()
             return START_NOT_STICKY
         }
-        if (synchronizationJob?.isActive != true) startSynchronization()
+        if (synchronizationJob?.isActive != true && !explicitStop) {
+            app.controller.setSimulationEnabled(true)
+            startSynchronization()
+        }
         return START_STICKY
     }
 
@@ -69,13 +77,16 @@ class LocationPublishingService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     private fun startSynchronization() {
+        app.updateDeliveryStatus(DeliveryStatus.Starting)
         app.controller.setExternalAuthority(true)
         synchronizationJob = serviceScope.launch {
             try {
                 daemon.start(app.controller.state.value)
+                if (explicitStop || !isActive) return@launch
                 app.updateDeliveryStatus(DeliveryStatus.Publishing)
 
-                launch {
+                var writing = false
+                launch(Dispatchers.Main.immediate) {
                     app.controller.state
                         .map {
                             ControlValues(
@@ -86,12 +97,12 @@ class LocationPublishingService : Service() {
                             )
                         }
                         .distinctUntilChanged()
-                        .collect { daemon.updateControls(app.controller.state.value) }
-                }
-                launch(Dispatchers.Main.immediate) {
-                    app.controller.state.collect { state ->
-                        overlay.updateState(state.bearingDegrees, state.running)
-                    }
+                        .collect {
+                            writing = true
+                            val requested = app.controller.state.value
+                            withContext(Dispatchers.IO) { daemon.updateControls(requested) }
+                            writing = false
+                        }
                 }
 
                 while (isActive) {
@@ -103,7 +114,7 @@ class LocationPublishingService : Service() {
                             app.controller.applyTick(
                                 snapshot.toLocationState(),
                                 routeActive = app.activeRoute.value.isNotEmpty(),
-                                acknowledged = snapshot.appliedControlGeneration >= daemon.latestControlGeneration,
+                                acknowledged = !writing && snapshot.appliedControlGeneration >= daemon.latestControlGeneration,
                             )
                         }
                     }
@@ -132,8 +143,10 @@ class LocationPublishingService : Service() {
     private fun requestExplicitStop() {
         if (explicitStop) return
         explicitStop = true
+        synchronizationJob?.cancel()
         app.controller.setSimulationEnabled(false)
         serviceScope.launch {
+            synchronizationJob?.join()
             daemon.stop()
             daemon.readSnapshot()?.let {
                 app.controller.applyAuthoritativeState(it.toLocationState(), includeControls = true)

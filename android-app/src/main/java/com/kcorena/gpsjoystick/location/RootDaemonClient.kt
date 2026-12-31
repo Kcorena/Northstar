@@ -9,7 +9,8 @@ class RootDaemonClient(context: Context) {
     val storage = RootDaemonStorage(context.filesDir)
     private val sourceApk = context.applicationInfo.sourceDir
     private val controlGeneration = AtomicLong(
-        (storage.readSnapshot()?.appliedControlGeneration ?: 0L) + 1L,
+        maxOf(storage.readSnapshot()?.appliedControlGeneration ?: 0L,
+            DaemonControl.decode(storage.controlFile.readText())?.generation ?: 0L) + 1L,
     )
     private val repositionGeneration = AtomicLong(
         (DaemonReposition.decode(storage.repositionFile.readText())?.generation ?: 0L) + 1L,
@@ -138,8 +139,9 @@ class RootDaemonClient(context: Context) {
         val session = RootShellSession.open()
         val identity = try {
             session.execute("id -u")
-        } catch (_: Exception) {
+        } catch (failure: Exception) {
             session.close()
+            if (failure is RootCommandException) throw failure
             throw RootCommandException("Magisk 拒绝了 root 请求，请授权 Northstar 后重试")
         }
         if (identity.exitCode != 0 || identity.output.lineSequence().lastOrNull() != "0") {

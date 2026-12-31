@@ -45,7 +45,14 @@ class JoystickOverlayController(
                 if (app.activeRoute.value.isNotEmpty()) app.cancelRoute()
                 app.controller.setBearing(bearing)
             }
-            onRunningToggle = app.controller::toggleRunning
+            onRunningToggle = {
+                if (app.deliveryStatus.value == com.kcorena.gpsjoystick.location.DeliveryStatus.Publishing) {
+                    app.controller.toggleRunning()
+                    running = app.controller.state.value.running
+                } else {
+                    android.widget.Toast.makeText(context, "定位尚未就绪，请检查 Root 授权", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }
         }
         val layout = createOverlay(context, joystickView) {
             PendingIntent.getActivity(

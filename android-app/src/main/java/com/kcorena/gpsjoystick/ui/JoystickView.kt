@@ -51,6 +51,8 @@ class JoystickView @JvmOverloads constructor(
     private var steering = false
     private var pressing = false
     private var touchBearing = 0.0
+    private var tickIndex = -1
+    private var lastTick = 0L
     private var depth = 0f
     private var feedback: ValueAnimator? = null
     private val ease = DecelerateInterpolator()
@@ -177,14 +179,18 @@ class JoystickView @JvmOverloads constructor(
                 steering = JoystickMath.isRing(radius)
                 press(radius <= CENTER_RADIUS)
                 if (!steering && !pressing) return false
-                if (steering) turn(dx, dy)
+                controlPress()
+                tickIndex = -1
+                lastTick = event.eventTime
+                if (steering) turn(dx, dy, event.eventTime)
             }
             MotionEvent.ACTION_MOVE -> {
-                if (steering && radius >= CENTER_RADIUS) turn(dx, dy)
+                if (steering && radius >= CENTER_RADIUS) turn(dx, dy, event.eventTime)
                 if (pressing && radius > INNER_RADIUS) press(false)
             }
             MotionEvent.ACTION_UP -> {
-                if (steering && radius >= CENTER_RADIUS) turn(dx, dy)
+                if (steering && radius >= CENTER_RADIUS) turn(dx, dy, event.eventTime, releasing = true)
+                if (pressing || steering) controlRelease()
                 val toggle = pressing && radius <= CENTER_RADIUS
                 steering = false
                 press(false)
@@ -200,8 +206,14 @@ class JoystickView @JvmOverloads constructor(
         return true
     }
 
-    private fun turn(dx: Float, dy: Float) {
+    private fun turn(dx: Float, dy: Float, time: Long, releasing: Boolean = false) {
         touchBearing = JoystickMath.bearingFromScreenVector(dx, dy)
+        val next = JoystickMath.dialTick(touchBearing)
+        if (!releasing && tickIndex >= 0 && tickIndex != next && time - lastTick >= 28L) {
+            controlTick()
+            lastTick = time
+        }
+        tickIndex = next
         // Keep the released frame at the finger's bearing even before the service replies.
         bearingDegrees = touchBearing
         onBearingChanged?.invoke(touchBearing)

@@ -11,6 +11,8 @@ object JoystickMath {
 
     fun isRing(radius: Float) = radius in INNER_RADIUS..OUTER_RADIUS
 
+    fun dialTick(bearing: Double) = (bearing / 7.5).roundToInt().mod(48)
+
     fun displayDegrees(bearing: Double) = bearing.roundToInt().mod(360)
 
     fun bearingFromScreenVector(dx: Float, dy: Float): Double {

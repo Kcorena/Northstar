@@ -11,7 +11,6 @@ import kotlinx.coroutines.CancellationException
 import com.kcorena.gpsjoystick.data.PlaceSearchResult
 import com.kcorena.gpsjoystick.data.SavedLibraryRepository
 import com.kcorena.gpsjoystick.data.LibraryImportSummary
-import com.kcorena.gpsjoystick.data.SavedPoint
 import com.kcorena.gpsjoystick.data.SavedRoute
 import com.kcorena.gpsjoystick.location.LocationPublishingService
 import com.kcorena.gpsjoystick.location.RealLocationReader
@@ -80,7 +79,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         if (enabled) {
             controller.setSimulationEnabled(true)
-            app.updateDeliveryStatus(DeliveryStatus.Inactive)
+            app.updateDeliveryStatus(DeliveryStatus.Starting)
             app.startForegroundService(intent)
         } else {
             app.startService(intent)
@@ -208,8 +207,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun deleteRoute(id: String) = library.deleteRoute(id)
     fun importLibraryBackup(bytes: ByteArray): LibraryImportSummary = library.importBackup(bytes)
     fun exportLibraryBackup(): ByteArray = library.exportBackup()
-
-    fun useSavedPoint(saved: SavedPoint) = selectPoint(saved.point)
 
     fun useSavedRoute(saved: SavedRoute) {
         if (saved.points.isEmpty()) return

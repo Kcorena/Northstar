@@ -29,7 +29,16 @@ class RootShellSession private constructor(
         writer.flush()
 
         val output = StringBuilder()
+        val deadline = android.os.SystemClock.elapsedRealtime() + 15_000L
         while (true) {
+            while (!reader.ready()) {
+                if (!process.isAlive) throw RootCommandException("Root 会话已退出")
+                if (android.os.SystemClock.elapsedRealtime() >= deadline) {
+                    process.destroy()
+                    throw RootCommandException("Root 授权超时，请在 Magisk 中允许本应用后重试")
+                }
+                Thread.sleep(15L)
+            }
             val line = reader.readLine() ?: throw RootCommandException("root shell 已意外退出")
             if (line.startsWith(marker)) {
                 return RootCommandResult(

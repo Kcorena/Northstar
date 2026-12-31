@@ -33,6 +33,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -185,23 +188,38 @@ internal fun PlaceSearch(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SpeedRail(value: Float, change: (Double) -> Unit) {
+    val host = LocalView.current
+    val measurer = rememberTextMeasurer(cacheSize = 10)
+    val density = LocalDensity.current
+    val style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum", fontSize = 26.sp,
+        fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp)
+    val numberWidth = remember(measurer, style, density) {
+        val pixels = (1..10).maxOf { measurer.measure(String.format(Locale.US, "%.1f", it / 2.0), style).size.width }
+        with(density) { pixels.toDp() + 4.dp }
+    }
+    var lastStep by remember(value) { mutableIntStateOf((value * 2).roundToInt()) }
     val interaction = remember { MutableInteractionSource() }
     val dragging by interaction.collectIsDraggedAsState()
     val pressed by interaction.collectIsPressedAsState()
     val height by animateDpAsState(if (dragging || pressed) 38.dp else 31.dp, spring(.83f, 720f), label = "Speed thumb")
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        val numberWidth = with(androidx.compose.ui.platform.LocalDensity.current) { 43.sp.toDp() }
         Text(String.format(Locale.US, "%.1f", value), Modifier.width(numberWidth),
-            color = Ink, fontSize = 26.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
-            style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
+            color = Ink, style = style, maxLines = 1, softWrap = false,
             textAlign = androidx.compose.ui.text.style.TextAlign.End)
         Text(" m/s", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 7.dp))
-        Spacer(Modifier.width(18.dp))
+        Spacer(Modifier.width(12.dp))
         Slider(
             value = value, valueRange = .5f..5f, steps = 8,
-            onValueChange = { change((it * 2).roundToInt() / 2.0) },
+            onValueChange = {
+                val step = (it * 2).roundToInt()
+                if (step != lastStep) {
+                    lastStep = step
+                    host.controlTick()
+                    change(step / 2.0)
+                }
+            },
             interactionSource = interaction,
-            modifier = Modifier.weight(1f).semantics { contentDescription = "速度，米每秒" },
+            modifier = Modifier.weight(1f).feedbackOnTouch(host).semantics { contentDescription = "速度，米每秒" },
             thumb = { Box(Modifier.width(14.dp).height(height).padding(horizontal = 2.dp).background(Ink, CircleShape)) },
             track = { slider ->
                 val fraction = (slider.value - .5f) / 4.5f
@@ -225,12 +243,14 @@ internal fun StatusCard(
     route: List<GeoPoint> = emptyList(),
     onSaveRoute: () -> Unit = {},
 ) {
+    val host = LocalView.current
     val compact = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 520
     var expanded by rememberSaveable(compact) { mutableStateOf(!compact) }
     val enabled = state.simulationEnabled
     val angle = JoystickMath.displayDegrees(state.bearingDegrees)
     val status = when {
         deliveryStatus is DeliveryStatus.Error -> "定位异常"
+        deliveryStatus is DeliveryStatus.Starting -> "连接中"
         !enabled -> "定位已关闭"
         state.running -> "移动中"
         else -> "已暂停"
@@ -298,7 +318,7 @@ internal fun StatusCard(
                             if (overlayVisible) Color(0xFFBAEAD6) else Color(0xFFE6F2EB), tween(150), label = "Joystick",
                         )
                         FilledTonalButton(
-                            onClick = onToggleOverlay, modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                            onClick = onToggleOverlay, modifier = Modifier.weight(1f).feedbackOnTouch(host).heightIn(min = 48.dp),
                             colors = ButtonDefaults.filledTonalButtonColors(containerColor = surface, contentColor = Ink),
                             contentPadding = PaddingValues(horizontal = 6.dp),
                         ) {

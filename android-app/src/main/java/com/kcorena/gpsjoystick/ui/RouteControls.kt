@@ -31,7 +31,7 @@ internal fun routeDistance(points: List<GeoPoint>): String {
 }
 
 @Composable
-private fun RouteGlyph(multi: Boolean) {
+internal fun RouteGlyph(multi: Boolean) {
     Canvas(Modifier.size(26.dp, 20.dp)) {
         val a = Offset(4.dp.toPx(), size.height - 4.dp.toPx())
         val b = Offset(size.width - 4.dp.toPx(), 4.dp.toPx())
@@ -67,35 +67,39 @@ internal fun RouteSummary(points: List<GeoPoint>, onSave: () -> Unit, planning: 
 }
 
 @Composable
-internal fun PointActionDialog(
+internal fun PointActionPanel(
+    modifier: Modifier,
     currentPoint: GeoPoint, point: GeoPoint, onDismiss: () -> Unit, onTeleport: () -> Unit,
     onDirect: () -> Unit, onMulti: () -> Unit, onFavorite: () -> Unit,
 ) {
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(shape = RoundedCornerShape(28.dp), color = Mist) {
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(18.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("选中地点", Modifier.weight(1f), color = Ink, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
-                    ToolIcon(R.drawable.ic_star, "收藏地点", onFavorite)
-                    ToolIcon(R.drawable.ic_close, "关闭", onDismiss)
-                }
-                Text(String.format(Locale.US, "%.6f, %.6f", point.latitude, point.longitude), color = Muted, fontSize = 14.sp)
-                Text("距当前位置 ${routeDistance(listOf(currentPoint, point))}", color = Pine, fontSize = 14.sp)
-                Spacer(Modifier.height(18.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    listOf(false, true).forEach { multi ->
-                        Surface(onClick = if (multi) onMulti else onDirect, modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(18.dp), color = Color(0xFFE6F2EB)) {
-                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                RouteGlyph(multi)
-                                Text(if (multi) "多点规划" else "两点直达", color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                            }
+    androidx.activity.compose.BackHandler(onBack = onDismiss)
+    val maxHeight = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * .44f).dp
+    Surface(
+        modifier.widthIn(max = 510.dp).fillMaxWidth().heightIn(max = maxHeight),
+        shape = RoundedCornerShape(28.dp), color = Mist, shadowElevation = 6.dp,
+    ) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(18.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("选中地点", Modifier.weight(1f), color = Ink, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+                ToolIcon(R.drawable.ic_star, "收藏地点", onFavorite)
+                ToolIcon(R.drawable.ic_close, "关闭", onDismiss)
+            }
+            Text(String.format(Locale.US, "%.6f, %.6f", point.latitude, point.longitude), color = Muted, fontSize = 14.sp)
+            Text("距当前位置 ${routeDistance(listOf(currentPoint, point))}", color = Pine, fontSize = 14.sp)
+            Spacer(Modifier.height(18.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                listOf(false, true).forEach { multi ->
+                    Surface(onClick = if (multi) onMulti else onDirect, modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(18.dp), color = Color(0xFFE6F2EB)) {
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            RouteGlyph(multi)
+                            Text(if (multi) "多点规划" else "两点直达", color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Medium)
                         }
                     }
                 }
-                Spacer(Modifier.height(12.dp))
-                Button(onClick = onTeleport, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("传送到此处") }
             }
+            Spacer(Modifier.height(12.dp))
+            Button(onClick = onTeleport, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("传送到此处") }
         }
     }
 }

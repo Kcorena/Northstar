@@ -13,30 +13,20 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -48,7 +38,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
@@ -63,22 +52,25 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.kcorena.gpsjoystick.domain.GeoPoint
 import com.kcorena.gpsjoystick.domain.LocationState
 import com.kcorena.gpsjoystick.data.PlaceSearchResult
-import com.kcorena.gpsjoystick.data.LibraryBackupSource
 import com.kcorena.gpsjoystick.data.LibraryImportSummary
 import com.kcorena.gpsjoystick.data.SavedPoint
 import com.kcorena.gpsjoystick.data.SavedRoute
 import com.kcorena.gpsjoystick.location.DeliveryStatus
 import com.kcorena.gpsjoystick.location.LocationPublishingService
 import com.kcorena.gpsjoystick.ui.NorthstarTheme
-import com.kcorena.gpsjoystick.ui.PointActionDialog
+import com.kcorena.gpsjoystick.ui.PointActionPanel
+import com.kcorena.gpsjoystick.ui.selectionPin
+import org.maplibre.android.style.layers.SymbolLayer
+import org.maplibre.android.style.layers.PropertyFactory.iconImage
+import org.maplibre.android.style.layers.PropertyFactory.iconAnchor
+import org.maplibre.android.style.layers.PropertyFactory.iconAllowOverlap
+import org.maplibre.android.style.layers.PropertyFactory.iconIgnorePlacement
 import com.kcorena.gpsjoystick.ui.RouteActionDialog
 import com.kcorena.gpsjoystick.ui.MultiPointBar
 import com.kcorena.gpsjoystick.ui.MapUtilityButtons
 import com.kcorena.gpsjoystick.ui.PlaceSearch
 import com.kcorena.gpsjoystick.ui.StatusCard
-import com.kcorena.gpsjoystick.ui.ToolIcon
 import androidx.compose.ui.zIndex
-import androidx.compose.foundation.layout.widthIn
 import java.util.Locale
 import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
@@ -115,6 +107,26 @@ class MainActivity : ComponentActivity() {
     private var locationSource: GeoJsonSource? = null
     private var routeSource: GeoJsonSource? = null
     private var pendingMapPoint by mutableStateOf<GeoPoint?>(null)
+    private var pinSource: GeoJsonSource? = null
+    private var pinnedPoint: GeoPoint? = null
+
+    private fun pin(point: GeoPoint?) {
+        pinnedPoint = point
+        if (point == null) pinSource?.setGeoJson(FeatureCollection.fromFeatures(emptyArray()))
+        else pinSource?.setGeoJson(Point.fromLngLat(point.longitude, point.latitude))
+    }
+
+    private fun previewPoint(point: GeoPoint, search: Boolean) {
+        pin(point)
+        pendingMapPoint = point
+        val ready = map ?: return
+        val target = LatLng(point.latitude, point.longitude)
+        val zoom = if (search) 15.5 else ready.cameraPosition.zoom
+        val bottom = mapView.height * 0.25
+        ready.cameraPosition = CameraPosition.Builder().target(target).zoom(zoom)
+            .padding(doubleArrayOf(0.0, 0.0, 0.0, bottom)).build()
+    }
+
     private var multiPointDraft by mutableStateOf<List<GeoPoint>>(emptyList())
     private var showLibrary by mutableStateOf(false)
     private var pendingRouteAction by mutableStateOf<List<GeoPoint>?>(null)
@@ -139,9 +151,18 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             val result = runCatching {
                 withContext(Dispatchers.IO) {
-                    val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    val bytes = contentResolver.openInputStream(uri)?.use { input ->
+                        val out = java.io.ByteArrayOutputStream()
+                        val buffer = ByteArray(8192)
+                        while (true) {
+                            val size = input.read(buffer)
+                            if (size < 0) break
+                            require(out.size() + size <= 16 * 1024 * 1024) { "备份文件过大" }
+                            out.write(buffer, 0, size)
+                        }
+                        out.toByteArray()
+                    }
                         ?: error("无法读取所选文件")
-                    require(bytes.size <= 16 * 1024 * 1024) { "备份文件过大" }
                     viewModel.importLibraryBackup(bytes)
                 }
             }
@@ -216,20 +237,23 @@ class MainActivity : ComponentActivity() {
                             if (multiPointDraft.isNotEmpty()) {
                                 multiPointDraft = multiPointDraft + result.point
                                 updateRouteOverlay(multiPointDraft)
-                            } else pendingMapPoint = result.point
+                                moveMapCamera(result.point)
+                            } else previewPoint(result.point, search = true)
                             viewModel.clearSearchResults()
-                            moveMapCamera(result.point)
                         },
                         onDismissPoint = { pendingMapPoint = null },
                         onTeleport = { point ->
+                            pin(null)
                             viewModel.selectPoint(point)
                             pendingMapPoint = null
                         },
                         onStartDirectRoute = { point ->
+                            pin(null)
                             viewModel.startRoute(listOf(point))
                             pendingMapPoint = null
                         },
                         onBeginMultiPoint = { point ->
+                            pin(null)
                             viewModel.cancelRoute()
                             multiPointDraft = listOf(state.point, point)
                             updateRouteOverlay(multiPointDraft)
@@ -254,10 +278,16 @@ class MainActivity : ComponentActivity() {
                         onOpenLibrary = { showLibrary = true },
                         onCloseLibrary = { showLibrary = false },
                         onUseSavedPoint = { saved ->
-                            viewModel.useSavedPoint(saved)
-                            moveMapCamera(saved.point)
+                            if (multiPointDraft.isNotEmpty()) {
+                                multiPointDraft = multiPointDraft + saved.point
+                                updateRouteOverlay(multiPointDraft)
+                                moveMapCamera(saved.point)
+                            } else previewPoint(saved.point, search = true)
                         },
                         onUseSavedRoute = { saved ->
+                            pin(null)
+                            pendingMapPoint = null
+                            multiPointDraft = emptyList()
                             viewModel.useSavedRoute(saved)
                             saved.points.firstOrNull()?.let(::moveMapCamera)
                         },
@@ -274,7 +304,7 @@ class MainActivity : ComponentActivity() {
                             exportBackupLauncher.launch("gps-joystick-${LocalDate.now()}.northstar_bak")
                         },
                         restoreStatus = restoreStatus,
-                        onFocusCurrent = { moveMapCamera(viewModel.state.value.point) },
+                        onFocusCurrent = { pendingMapPoint = null; pin(null); moveMapCamera(viewModel.state.value.point) },
                         onRestoreRealLocation = ::requestRestoreRealLocation,
                         onToggleOverlay = ::toggleOverlay,
                         onDismissRouteAction = { pendingRouteAction = null },
@@ -325,9 +355,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun LibraryImportSummary.displayMessage(): String {
-        val sourceName = if (source == LibraryBackupSource.MOCPOGO) "MocPOGO" else "本应用"
         return buildString {
-            append("已从 $sourceName 导入：${addedPoints} 个地点，${addedRoutes} 条路线")
+            append("已导入：${addedPoints} 个地点，${addedRoutes} 条路线")
             if (skippedDuplicates > 0) append("；跳过 ${skippedDuplicates} 个重复项")
             if (ignoredHistoryCount > 0) append("；未导入 $ignoredHistoryCount 条历史记录")
         }
@@ -382,7 +411,7 @@ class MainActivity : ComponentActivity() {
                     if (hit && activeRoute.size >= 2) {
                         pendingRouteAction = activeRoute
                     } else {
-                        pendingMapPoint = point
+                        previewPoint(point, search = false)
                     }
                 }
                 true
@@ -443,7 +472,14 @@ class MainActivity : ComponentActivity() {
                         circleStrokeWidth(3f),
                     ),
                 )
-                updateMapMarker(viewModel.state.value, moveCamera = true)
+                pinSource = GeoJsonSource("selection-source").also(style::addSource)
+                style.addImage("selected-pin", selectionPin(resources))
+                style.addLayer(SymbolLayer("selection", "selection-source").withProperties(
+                    iconImage("selected-pin"), iconAnchor("bottom"), iconAllowOverlap(true), iconIgnorePlacement(true),
+                ))
+                pin(pinnedPoint)
+                updateMapMarker(viewModel.state.value, moveCamera = pinnedPoint == null)
+                pendingMapPoint?.let { previewPoint(it, search = true) }
             }
         }
     }
@@ -481,6 +517,7 @@ class MainActivity : ComponentActivity() {
     private fun moveMapCamera(point: GeoPoint) {
         map?.cameraPosition = CameraPosition.Builder()
             .target(LatLng(point.latitude, point.longitude))
+            .padding(doubleArrayOf(0.0, 0.0, 0.0, 0.0))
             .zoom(15.5)
             .bearing(0.0)
             .tilt(0.0)
@@ -619,7 +656,7 @@ private fun NorthstarScreen(
                     .padding(horizontal = 18.dp, vertical = 14.dp),
             )
 
-            if (multiPointDraft.isEmpty()) StatusCard(
+            if (multiPointDraft.isEmpty() && pendingMapPoint == null) StatusCard(
                 state = state,
                 deliveryStatus = deliveryStatus,
                 onSpeedChanged = onSpeedChanged,
@@ -655,24 +692,25 @@ private fun NorthstarScreen(
                     modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp),
                 )
             }
-        }
-    }
-    pendingMapPoint?.let { point ->
-        PointActionDialog(
-            currentPoint = state.point,
-            point = point,
-            onDismiss = onDismissPoint,
-            onTeleport = { onTeleport(point) },
-            onDirect = { onStartDirectRoute(point) },
-            onMulti = { onBeginMultiPoint(point) },
-            onFavorite = {
-                favoriteDraft = FavoriteDraft.Point(
-                    suggestedName = String.format(Locale.US, "地点 %.5f, %.5f", point.latitude, point.longitude),
+            pendingMapPoint?.let { point ->
+                PointActionPanel(
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp),
+                    currentPoint = state.point,
                     point = point,
+                    onDismiss = onDismissPoint,
+                    onTeleport = { onTeleport(point) },
+                    onDirect = { onStartDirectRoute(point) },
+                    onMulti = { onBeginMultiPoint(point) },
+                    onFavorite = {
+                        favoriteDraft = FavoriteDraft.Point(
+                            suggestedName = String.format(Locale.US, "地点 %.5f, %.5f", point.latitude, point.longitude),
+                            point = point,
+                        )
+                        onDismissPoint()
+                    },
                 )
-                onDismissPoint()
-            },
-        )
+            }
+        }
     }
     pendingRouteAction?.let { route ->
         RouteActionDialog(
@@ -733,68 +771,13 @@ private fun LibraryDialog(
 ) {
     var renamePoint by rememberSaveable { mutableStateOf<String?>(null) }
     var renameRoute by rememberSaveable { mutableStateOf<String?>(null) }
-    var showRoutes by rememberSaveable { mutableStateOf(false) }
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        Surface(Modifier.fillMaxSize(), color = Color(0xFFF3F8F5)) {
-            Column(Modifier.padding(horizontal = 18.dp, vertical = 28.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    ToolIcon(R.drawable.ic_back, "返回地图", onDismiss)
-                    Text("收藏与路线", style = MaterialTheme.typography.headlineSmall)
-                }
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                ) {
-                    OutlinedButton(onClick = onImportBackup) { Text("导入备份") }
-                    OutlinedButton(onClick = onExportBackup) { Text("导出备份") }
-                }
-                Text(
-                    "支持 .northstar_bak 和 MocPOGO 明文 JSON。导入会合并收藏并跳过重复项。",
-                    Modifier.padding(vertical = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                Row(
-                    Modifier.fillMaxWidth().background(Color(0xFFDDECE4), RoundedCornerShape(14.dp)),
-                ) {
-                    LibraryTab("地点(${points.size})", selected = !showRoutes, Modifier.weight(1f)) { showRoutes = false }
-                    LibraryTab("路线(${routes.size})", selected = showRoutes, Modifier.weight(1f)) { showRoutes = true }
-                }
-                Spacer(Modifier.height(18.dp))
-                val empty = if (showRoutes) routes.isEmpty() else points.isEmpty()
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (empty) {
-                        item {
-                            Text(if (showRoutes) "规划路线后，点星标保存路线。" else "在地图上选点后，点星标保存地点。",
-                                Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                    if (showRoutes) {
-                        items(routes, key = { it.id }) { item ->
-                            SavedItemCard(
-                                name = item.name,
-                                subtitle = "${item.points.size} 个点",
-                                onUse = { onUseRoute(item); onDismiss() },
-                                onRename = { renameRoute = item.id },
-                                onDelete = { onDeleteRoute(item.id) },
-                            )
-                        }
-                    } else {
-                        items(points, key = { it.id }) { item ->
-                            SavedItemCard(
-                                name = item.name,
-                                subtitle = String.format(Locale.US, "%.5f, %.5f", item.point.latitude, item.point.longitude),
-                                onUse = { onUsePoint(item); onDismiss() },
-                                onRename = { renamePoint = item.id },
-                                onDelete = { onDeletePoint(item.id) },
-                            )
-                        }
-                    }
-                }
-            }
-        }
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        com.kcorena.gpsjoystick.ui.LibraryPage(
+            points, routes, onDismiss,
+            { onUsePoint(it); onDismiss() }, { onUseRoute(it); onDismiss() },
+            { renamePoint = it }, { renameRoute = it },
+            onDeletePoint, onDeleteRoute, onImportBackup, onExportBackup,
+        )
     }
     renamePoint?.let { id ->
         RenameDialog(
@@ -809,47 +792,6 @@ private fun LibraryDialog(
             onDismiss = { renameRoute = null },
             onConfirm = { onRenameRoute(id, it); renameRoute = null },
         )
-    }
-}
-
-@Composable
-private fun LibraryTab(label: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    Surface(
-        modifier = modifier.clickable(onClick = onClick),
-        shape = RoundedCornerShape(12.dp),
-        color = if (selected) Color.White else Color.Transparent,
-    ) {
-        Text(
-            label,
-            modifier = Modifier.padding(vertical = 12.dp),
-            color = if (selected) MaterialTheme.colorScheme.primary else Color(0xFF506D64),
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-        )
-    }
-}
-
-@Composable
-private fun SavedItemCard(
-    name: String,
-    subtitle: String,
-    onUse: () -> Unit,
-    onRename: () -> Unit,
-    onDelete: () -> Unit,
-) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        shape = RoundedCornerShape(18.dp),
-    ) {
-        Column(Modifier.padding(16.dp)) {
-            Text(name, style = MaterialTheme.typography.titleMedium, maxLines = 2)
-            Text(subtitle, color = Color(0xFF506D64), style = MaterialTheme.typography.bodySmall)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = onUse) { Text("使用") }
-                TextButton(onClick = onRename) { Text("修改名称") }
-                TextButton(onClick = onDelete) { Text("删除", color = Color(0xFFB44A3F)) }
-            }
-        }
     }
 }
 

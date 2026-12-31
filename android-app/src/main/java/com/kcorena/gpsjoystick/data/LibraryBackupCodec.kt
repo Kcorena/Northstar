@@ -63,16 +63,16 @@ object LibraryBackupCodec {
         val outer = try {
             JSONObject(bytes.toString(StandardCharsets.UTF_8).removePrefix("\uFEFF"))
         } catch (_: JSONException) {
-            error("无法读取备份，请选择 .northstar_bak 或 MocPOGO 明文 JSON")
+            error("无法读取备份，请选择 .northstar_bak 或明文收藏 JSON")
         }
         return when {
             outer.optString("format") == Format -> decodeNorthstar(outer)
             outer.has("iv") && outer.has("payload") ->
-                error("不支持加密备份。可导入 .northstar_bak 或 MocPOGO 明文 JSON")
+                error("不支持加密备份。可导入 .northstar_bak 或明文收藏 JSON")
             outer.optString("appName").trim().let { it.isEmpty() || it.equals("MocPOGO", true) } &&
                 (outer.optJSONArray("deliverFavorites") != null || outer.optJSONArray("walkFavorites") != null) ->
                 decodeMocPogo(outer)
-            else -> error("未识别到收藏，请选择 .northstar_bak 或 MocPOGO 明文 JSON")
+            else -> error("未识别到收藏，请选择 .northstar_bak 或明文收藏 JSON")
         }
     }
 
@@ -89,7 +89,7 @@ object LibraryBackupCodec {
         require(points.isNotEmpty() || routes.isNotEmpty() ||
             (root.optJSONArray("deliverFavorites")?.length() ?: 0) +
             (root.optJSONArray("walkFavorites")?.length() ?: 0) == 0
-        ) { "MocPOGO 收藏中没有可读取的地点或路线" }
+        ) { "收藏中没有可读取的地点或路线" }
         val ignored = (root.optJSONArray("deliverHistories")?.length() ?: 0) +
             (root.optJSONArray("walkHistories")?.length() ?: 0)
         return DecodedLibraryBackup(LibraryBackupSource.MOCPOGO, points, routes, ignored)

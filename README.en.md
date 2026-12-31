@@ -20,7 +20,9 @@ Download the signed APK from [Releases](https://github.com/Kcorena/Northstar/rel
 
 Drag the six-dot handle above the joystick to move it. Tap the adjacent arrow to return to the map. The crosshair centers the view. The curved arrow asks for confirmation before restarting the session at your real location.
 
-The bottom panel shows the total distance, segment count and save button. Tap the star to save a place or route. Tap the bookmark next to the search field to open **收藏与路线** and rename or delete entries, or to import and export a `.northstar_bak` file. Backups contain coordinates in plain text. Imports also accept plain MocPOGO favorites JSON, skipping duplicates and history. Encrypted `.mocpogo_bak` archives are unsupported.
+The pin marks a search result or a tapped point. The dot marks the current simulated location. Dismiss the panel to keep the pin, or tap the crosshair to clear it. With system haptics enabled, the dial has 48 tactile steps. The speed slider and joystick buttons also respond to touch.
+
+Tap the star to save a place or route. Open **我的收藏** from the bookmark beside search. Filter by name, sort by name or saved order in either direction, and tap a place to preview it. Use the top-right menu for backups. The public build accepts `.northstar_bak` and compatible plain JSON favorites. It skips duplicates and history. Exported files contain coordinates in plain text.
 
 ## Installation and data
 
