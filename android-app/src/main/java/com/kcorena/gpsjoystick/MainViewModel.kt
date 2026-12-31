@@ -66,6 +66,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             app.updateDeliveryStatus(DeliveryStatus.Starting)
             app.startForegroundService(intent)
         } else {
+            if (activeRoute.value.isNotEmpty()) cancelRoute()
             app.startService(intent)
         }
     }
@@ -92,7 +93,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
 
     fun setBearing(value: Double) {
-        cancelRoute()
+        if (activeRoute.value.isNotEmpty()) return
         controller.setBearing(value)
         persistInactiveState()
     }
@@ -111,9 +112,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun startRoute(waypoints: List<GeoPoint>) {
         if (waypoints.isEmpty()) return
         if (!state.value.simulationEnabled) setSimulationEnabled(true)
-        app.setActiveRoute(listOf(state.value.point) + waypoints)
-        app.daemonClient.startRoute(waypoints)
-        controller.setRunning(true)
+        app.startRoute(waypoints)
+    }
+
+    fun toggleRoute() {
+        if (activeRoute.value.isNotEmpty()) controller.toggleRunning()
     }
 
     fun cancelRoute() {
@@ -190,7 +193,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun deletePoint(id: String) = library.deletePoint(id)
     fun deleteRoute(id: String) = library.deleteRoute(id)
     fun importLibraryBackup(bytes: ByteArray): LibraryImportSummary = library.importBackup(bytes)
-    fun exportLibraryBackup(): ByteArray = library.exportBackup()
+    fun exportLibraryBackup(format: com.kcorena.gpsjoystick.data.ExportFormat): ByteArray = library.exportBackup(format)
 
     fun useSavedRoute(saved: SavedRoute) {
         if (saved.points.isEmpty()) return

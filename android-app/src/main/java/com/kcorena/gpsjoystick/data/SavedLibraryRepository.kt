@@ -56,7 +56,7 @@ class SavedLibraryRepository(context: Context) {
         persistRoutes()
     }
 
-    fun exportBackup(): ByteArray = LibraryBackupCodec.encode(mutablePoints.value, mutableRoutes.value)
+    fun exportBackup(format: ExportFormat): ByteArray = Exchange.encode(format, mutablePoints.value, mutableRoutes.value)
 
     fun importBackup(bytes: ByteArray): LibraryImportSummary {
         val decoded = LibraryBackupCodec.decode(bytes)

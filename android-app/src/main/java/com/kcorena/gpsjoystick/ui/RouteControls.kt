@@ -191,3 +191,38 @@ internal fun MultiPointBar(
         }
     }
 }
+
+@Composable
+internal fun TeleportDialog(from: GeoPoint, to: GeoPoint, routing: Boolean, dismiss: () -> Unit, confirm: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = dismiss,
+        title = { Text("传送到图钉位置？") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(String.format(Locale.US, "%.6f, %.6f", to.latitude, to.longitude))
+                Text("距离当前位置 ${routeDistance(listOf(from, to))}", color = Muted)
+                if (routing) Text("传送会结束当前路线。", color = MaterialTheme.colorScheme.error)
+            }
+        },
+        confirmButton = { TextButton(confirm) { Text("确认传送") } },
+        dismissButton = { TextButton(dismiss) { Text("取消") } },
+    )
+}
+
+@Composable
+internal fun RouteActions(running: Boolean, toggle: () -> Unit, end: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        FilledTonalButton(toggle, Modifier.weight(1f).heightIn(min = 46.dp),
+            colors = ButtonDefaults.filledTonalButtonColors(containerColor = Color(0xFFDDF2E8), contentColor = Pine),
+            contentPadding = PaddingValues(horizontal = 6.dp)) {
+            Text(if (running) "暂停路线" else "继续路线")
+        }
+        FilledTonalButton(end, Modifier.weight(1f).heightIn(min = 46.dp),
+            colors = ButtonDefaults.filledTonalButtonColors(containerColor = Color(0xFFF9EAE5), contentColor = Color(0xFFA13D31)),
+            contentPadding = PaddingValues(horizontal = 6.dp)) {
+            Icon(painterResource(R.drawable.ic_end_route), null, Modifier.size(16.dp))
+            Spacer(Modifier.width(5.dp))
+            Text("结束路线")
+        }
+    }
+}

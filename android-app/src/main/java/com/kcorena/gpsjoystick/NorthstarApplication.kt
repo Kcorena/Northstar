@@ -41,6 +41,8 @@ class NorthstarApplication : Application() {
     val publishingServiceRunning = mutablePublishingServiceRunning.asStateFlow()
     private val mutableOverlayVisible = MutableStateFlow(false)
     val overlayVisible = mutableOverlayVisible.asStateFlow()
+    // Keep the system overlay out of foreground dialogs without stopping the service.
+    internal val foregroundDialogs = MutableStateFlow(0)
     private val mutableActiveRoute = MutableStateFlow<List<GeoPoint>>(emptyList())
     val activeRoute = mutableActiveRoute.asStateFlow()
 
@@ -61,11 +63,21 @@ class NorthstarApplication : Application() {
         mutableOverlayVisible.value = visible
     }
 
-    fun setActiveRoute(points: List<GeoPoint>) {
-        mutableActiveRoute.value = points
+    private var routeId: Long? = null
+
+    fun startRoute(waypoints: List<GeoPoint>) {
+        routeId = daemonClient.startRoute(waypoints)
+        mutableActiveRoute.value = listOf(controller.state.value.point) + waypoints
+        controller.setRunning(true)
+    }
+
+    fun finishIfCurrent(completed: Long) {
+        if (completed != 0L && completed == routeId) cancelRoute()
     }
 
     fun cancelRoute() {
+        if (routeId != null) controller.setRunning(false)
+        routeId = null
         mutableActiveRoute.value = emptyList()
         daemonClient.cancelRoute()
     }

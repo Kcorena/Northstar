@@ -41,9 +41,9 @@ class JoystickOverlayController(
             id = R.id.virtual_joystick
             bearingDegrees = app.controller.state.value.bearingDegrees
             running = app.controller.state.value.running
+            routeLocked = app.activeRoute.value.isNotEmpty()
             onBearingChanged = { bearing ->
-                if (app.activeRoute.value.isNotEmpty()) app.cancelRoute()
-                app.controller.setBearing(bearing)
+                if (app.activeRoute.value.isEmpty()) app.controller.setBearing(bearing)
             }
             onRunningToggle = {
                 if (app.deliveryStatus.value == com.kcorena.gpsjoystick.location.DeliveryStatus.Publishing) {
@@ -66,6 +66,9 @@ class JoystickOverlayController(
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             ).send()
         }
+        layout.findViewById<View>(R.id.overlay_end_route).setOnClickListener {
+            if (app.activeRoute.value.isNotEmpty()) app.cancelRoute()
+        }
         val dragHandle = layout.findViewById<View>(R.id.joystick_drag_handle)
 
         val metrics = context.resources.displayMetrics
@@ -84,6 +87,7 @@ class JoystickOverlayController(
                 .coerceIn(0, (metrics.heightPixels - size).coerceAtLeast(0))
         }
         installDragHandler(dragHandle, params, size, span)
+        if (app.foregroundDialogs.value > 0) layout.visibility = View.GONE
         try {
             windowManager.addView(layout, params)
         } catch (_: SecurityException) {
@@ -110,6 +114,15 @@ class JoystickOverlayController(
         container = null
         parameters = null
         app.updateOverlayVisible(false)
+    }
+
+    fun coveredByDialog(covered: Boolean) {
+        container?.visibility = if (covered) View.GONE else View.VISIBLE
+    }
+
+    fun updateRoute(active: Boolean) {
+        joystick?.routeLocked = active
+        container?.findViewById<View>(R.id.overlay_end_route)?.visibility = if (active) View.VISIBLE else View.GONE
     }
 
     fun updateState(bearingDegrees: Double, running: Boolean) {
@@ -183,12 +196,14 @@ internal fun createOverlay(context: Context, joystickView: JoystickView, onRetur
         setImageResource(icon)
         scaleType = ImageView.ScaleType.CENTER
         contentDescription = label
-        tools.addView(this, LinearLayout.LayoutParams(dp(46), dp(44)))
+        tools.addView(this, LinearLayout.LayoutParams(dp(41), dp(44)))
     }
     control(R.id.overlay_return_to_app, R.drawable.ic_return_map, "返回地图")
         .setOnClickListener { onReturn() }
-    tools.addView(View(context).apply { setBackgroundColor(Color.rgb(195, 218, 208)) }, dp(1), dp(18))
+    control(R.id.overlay_end_route, R.drawable.ic_end_route, "结束路线").apply {
+        visibility = if (joystickView.routeLocked) View.VISIBLE else View.GONE
+    }
     control(R.id.joystick_drag_handle, R.drawable.ic_drag, "拖动摇杆")
-    layout.addView(tools, FrameLayout.LayoutParams(dp(94), dp(44), Gravity.TOP or Gravity.CENTER_HORIZONTAL))
+    layout.addView(tools, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, dp(44), Gravity.TOP or Gravity.CENTER_HORIZONTAL))
     return layout
 }

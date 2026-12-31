@@ -102,10 +102,11 @@ data class DaemonSnapshot(
     val elapsedRealtimeNanos: Long,
     val stateGeneration: Long,
     val appliedControlGeneration: Long,
+    val completedRoute: Long = 0L,
 ) {
     fun encode(): String = String.format(
         Locale.US,
-        "1|%.10f|%.10f|%.3f|%.3f|%.8f|%.8f|%b|%b|%d|%d|%d|%d",
+        "1|%.10f|%.10f|%.3f|%.3f|%.8f|%.8f|%b|%b|%d|%d|%d|%d|%d",
         point.latitude,
         point.longitude,
         altitudeMeters,
@@ -118,6 +119,7 @@ data class DaemonSnapshot(
         elapsedRealtimeNanos,
         stateGeneration,
         appliedControlGeneration,
+        completedRoute,
     )
 
     fun toLocationState(): LocationState = LocationState(
@@ -163,6 +165,7 @@ data class DaemonSnapshot(
                 elapsedRealtimeNanos = parts[10].toLong(),
                 stateGeneration = parts[11].toLong(),
                 appliedControlGeneration = parts[12].toLong(),
+                completedRoute = parts.getOrNull(13)?.toLong() ?: 0L,
             )
         }.getOrNull()
     }

@@ -43,6 +43,12 @@ class LocationPublishingService : Service() {
                 overlay.updateState(state.bearingDegrees, state.running)
             }
         }
+        serviceScope.launch(Dispatchers.Main.immediate) {
+            app.activeRoute.collect { overlay.updateRoute(it.isNotEmpty()) }
+        }
+        serviceScope.launch(Dispatchers.Main.immediate) {
+            app.foregroundDialogs.collect { overlay.coveredByDialog(it > 0) }
+        }
         createNotificationChannel()
         startForeground(NOTIFICATION_ID, buildNotification())
     }
@@ -111,6 +117,7 @@ class LocationPublishingService : Service() {
                         // A tick can predate a drag even before the command writer wakes up.
                         // Only a live route can supply a new heading or finish a walk.
                         withContext(Dispatchers.Main.immediate) {
+                            app.finishIfCurrent(snapshot.completedRoute)
                             app.controller.applyTick(
                                 snapshot.toLocationState(),
                                 routeActive = app.activeRoute.value.isNotEmpty(),
@@ -125,6 +132,7 @@ class LocationPublishingService : Service() {
             } catch (error: Exception) {
                 daemon.disconnect()
                 retainErrorOnDestroy = true
+                withContext(Dispatchers.Main.immediate) { app.cancelRoute() }
                 app.controller.setSimulationEnabled(false)
                 app.controller.setExternalAuthority(false)
                 try {

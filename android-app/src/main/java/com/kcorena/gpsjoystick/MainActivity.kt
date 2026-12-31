@@ -53,6 +53,7 @@ import com.kcorena.gpsjoystick.domain.GeoPoint
 import com.kcorena.gpsjoystick.domain.LocationState
 import com.kcorena.gpsjoystick.data.PlaceSearchResult
 import com.kcorena.gpsjoystick.data.LibraryImportSummary
+import com.kcorena.gpsjoystick.data.ExportFormat
 import com.kcorena.gpsjoystick.data.SavedPoint
 import com.kcorena.gpsjoystick.data.SavedRoute
 import com.kcorena.gpsjoystick.location.DeliveryStatus
@@ -115,7 +116,7 @@ class MainActivity : ComponentActivity() {
     private var routeSource: GeoJsonSource? = null
     private var pendingMapPoint by mutableStateOf<GeoPoint?>(null)
     private var pinSource: GeoJsonSource? = null
-    private var pinnedPoint: GeoPoint? = null
+    private var pinnedPoint by mutableStateOf<GeoPoint?>(null)
 
     private fun pin(point: GeoPoint?) {
         pinnedPoint = point
@@ -126,12 +127,10 @@ class MainActivity : ComponentActivity() {
     private fun previewPoint(point: GeoPoint, search: Boolean) {
         pin(point)
         pendingMapPoint = point
-        val ready = map ?: return
-        val target = LatLng(point.latitude, point.longitude)
-        val zoom = if (search) 15.5 else ready.cameraPosition.zoom
-        val bottom = mapView.height * 0.25
         setTracking(false)
-        jumpTo(target, zoom, bottom)
+        map?.cancelTransitions()
+        positionHeading()
+        if (search) jumpTo(LatLng(point.latitude, point.longitude), 15.5, mapView.height * .25)
     }
 
     private var multiPointDraft by mutableStateOf<List<GeoPoint>>(emptyList())
@@ -180,21 +179,24 @@ class MainActivity : ComponentActivity() {
             Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
         }
     }
-    private val exportBackupLauncher = registerForActivityResult(
-        ActivityResultContracts.CreateDocument("application/json"),
-    ) { uri ->
-        if (uri == null) return@registerForActivityResult
+    private val exportLaunchers = ExportFormat.entries.associateWith { format ->
+        registerForActivityResult(ActivityResultContracts.CreateDocument(format.mime)) { uri ->
+            if (uri != null) writeLibrary(uri, format)
+        }
+    }
+
+    private fun writeLibrary(uri: android.net.Uri, format: ExportFormat) {
         lifecycleScope.launch {
             val result = runCatching {
                 withContext(Dispatchers.IO) {
-                    val bytes = viewModel.exportLibraryBackup()
+                    val bytes = viewModel.exportLibraryBackup(format)
                     contentResolver.openOutputStream(uri, "wt")?.use { it.write(bytes) }
                         ?: error("无法写入所选文件")
                 }
             }
             Toast.makeText(
                 this@MainActivity,
-                result.fold(onSuccess = { "备份已导出" }, onFailure = { "导出失败：${it.message}" }),
+                result.fold(onSuccess = { "${format.label}已导出" }, onFailure = { "导出失败：${it.message}" }),
                 Toast.LENGTH_LONG,
             ).show()
         }
@@ -203,6 +205,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        savedInstanceState?.getDoubleArray("pin")?.let { pin(GeoPoint(it[0], it[1])) }
         viewModel.beginVirtualSession()
         mapView = MapView(this).also { it.onCreate(savedInstanceState) }
         heading = HeadingView(this)
@@ -229,6 +232,9 @@ class MainActivity : ComponentActivity() {
                         state = state,
                         deliveryStatus = deliveryStatus,
                         pendingMapPoint = pendingMapPoint,
+                        pinnedPoint = pinnedPoint,
+                        onToggleRoute = viewModel::toggleRoute,
+                        onEndRoute = viewModel::cancelRoute,
                         multiPointDraft = multiPointDraft,
                         showLibrary = showLibrary,
                         pendingRouteAction = pendingRouteAction,
@@ -317,11 +323,11 @@ class MainActivity : ComponentActivity() {
                                 arrayOf("application/json", "application/octet-stream", "*/*"),
                             )
                         },
-                        onExportBackup = {
-                            exportBackupLauncher.launch("gps-joystick-${LocalDate.now()}.northstar_bak")
+                        onExportBackup = { format ->
+                            exportLaunchers.getValue(format).launch("Northstar-${LocalDate.now()}.${format.extension}")
                         },
                         restoreStatus = restoreStatus,
-                        onFocusCurrent = { pendingMapPoint = null; pin(null); centerCurrent() },
+                        onFocusCurrent = { pendingMapPoint = null; centerCurrent() },
                         onRestoreRealLocation = ::requestRestoreRealLocation,
                         onToggleOverlay = ::toggleOverlay,
                         onDismissRouteAction = { pendingRouteAction = null },
@@ -490,7 +496,6 @@ class MainActivity : ComponentActivity() {
                 ))
                 pin(pinnedPoint)
                 updateMapMarker(viewModel.state.value)
-                pendingMapPoint?.let { previewPoint(it, search = true) }
             }
         }
     }
@@ -604,6 +609,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
+        pinnedPoint?.let { outState.putDoubleArray("pin", doubleArrayOf(it.latitude, it.longitude)) }
         mapView.onSaveInstanceState(outState)
     }
 
@@ -637,6 +643,9 @@ private fun NorthstarScreen(
     state: LocationState,
     deliveryStatus: DeliveryStatus,
     pendingMapPoint: GeoPoint?,
+    pinnedPoint: GeoPoint?,
+    onToggleRoute: () -> Unit,
+    onEndRoute: () -> Unit,
     multiPointDraft: List<GeoPoint>,
     showLibrary: Boolean,
     pendingRouteAction: List<GeoPoint>?,
@@ -671,13 +680,32 @@ private fun NorthstarScreen(
     onDeletePoint: (String) -> Unit,
     onDeleteRoute: (String) -> Unit,
     onImportBackup: () -> Unit,
-    onExportBackup: () -> Unit,
+    onExportBackup: (ExportFormat) -> Unit,
     onFocusCurrent: () -> Unit,
     onRestoreRealLocation: () -> Unit,
     onToggleOverlay: () -> Unit,
     onDismissRouteAction: () -> Unit,
 ) {
+    var teleportTarget by remember { mutableStateOf<GeoPoint?>(null) }
+    var savedRouteTarget by remember { mutableStateOf<SavedRoute?>(null) }
+    teleportTarget?.let { target ->
+        com.kcorena.gpsjoystick.ui.TeleportDialog(
+            state.point, target, activeRoute.isNotEmpty(), { teleportTarget = null },
+        ) { teleportTarget = null; onTeleport(target) }
+    }
+    savedRouteTarget?.let { route ->
+        AlertDialog(
+            onDismissRequest = { savedRouteTarget = null },
+            title = { Text("前往路线起点？") },
+            text = { Text("将传送到「${route.name}」的起点并开始行走。") },
+            confirmButton = { TextButton({ savedRouteTarget = null; onUseSavedRoute(route) }) { Text("传送并开始") } },
+            dismissButton = { TextButton({ savedRouteTarget = null }) { Text("取消") } },
+        )
+    }
     var favoriteDraft by remember { mutableStateOf<FavoriteDraft?>(null) }
+    if (showLibrary || savedRouteTarget != null || teleportTarget != null || favoriteDraft != null) {
+        com.kcorena.gpsjoystick.ui.KeepDialogClear()
+    }
     Scaffold(containerColor = Color.Transparent) { padding ->
         AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())
         Box(
@@ -706,6 +734,8 @@ private fun NorthstarScreen(
                 overlayVisible = overlayVisible,
                 onToggleOverlay = onToggleOverlay,
                 route = activeRoute,
+                onToggleRoute = onToggleRoute,
+                onEndRoute = onEndRoute,
                 onSaveRoute = {
                     favoriteDraft = FavoriteDraft.Route("路线 ${activeRoute.size - 1} 段", activeRoute)
                 },
@@ -716,6 +746,9 @@ private fun NorthstarScreen(
             MapUtilityButtons(
                 restoreStatus = restoreStatus,
                 onFocusCurrent = onFocusCurrent,
+                currentPoint = state.point,
+                canTeleport = pinnedPoint != null && multiPointDraft.isEmpty(),
+                onPin = { teleportTarget = pinnedPoint },
                 onRestoreRealLocation = onRestoreRealLocation,
                 modifier = Modifier.align(Alignment.CenterEnd).padding(16.dp),
             )
@@ -740,7 +773,7 @@ private fun NorthstarScreen(
                     currentPoint = state.point,
                     point = point,
                     onDismiss = onDismissPoint,
-                    onTeleport = { onTeleport(point) },
+                    onTeleport = { teleportTarget = point },
                     onDirect = { onStartDirectRoute(point) },
                     onMulti = { onBeginMultiPoint(point) },
                     onFavorite = {
@@ -773,7 +806,7 @@ private fun NorthstarScreen(
             routes = savedRoutes,
             onDismiss = onCloseLibrary,
             onUsePoint = onUseSavedPoint,
-            onUseRoute = onUseSavedRoute,
+            onUseRoute = { savedRouteTarget = it },
             onRenamePoint = onRenamePoint,
             onRenameRoute = onRenameRoute,
             onDeletePoint = onDeletePoint,
@@ -809,7 +842,7 @@ private fun LibraryDialog(
     onDeletePoint: (String) -> Unit,
     onDeleteRoute: (String) -> Unit,
     onImportBackup: () -> Unit,
-    onExportBackup: () -> Unit,
+    onExportBackup: (ExportFormat) -> Unit,
 ) {
     var renamePoint by rememberSaveable { mutableStateOf<String?>(null) }
     var renameRoute by rememberSaveable { mutableStateOf<String?>(null) }

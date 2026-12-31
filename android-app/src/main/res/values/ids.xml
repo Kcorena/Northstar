@@ -3,4 +3,5 @@
     <item name="virtual_joystick" type="id" />
     <item name="joystick_drag_handle" type="id" />
     <item name="overlay_return_to_app" type="id" />
+    <item name="overlay_end_route" type="id" />
 </resources>

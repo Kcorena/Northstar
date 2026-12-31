@@ -72,14 +72,10 @@ class RootDaemonClient(context: Context) {
         )
     }
 
-    fun startRoute(waypoints: List<GeoPoint>) {
-        storage.writeRoute(
-            DaemonRoute(
-                generation = routeGeneration.getAndIncrement(),
-                active = true,
-                waypoints = waypoints,
-            ),
-        )
+    fun startRoute(waypoints: List<GeoPoint>): Long {
+        val generation = routeGeneration.getAndIncrement()
+        storage.writeRoute(DaemonRoute(generation, active = true, waypoints = waypoints))
+        return generation
     }
 
     fun cancelRoute() {

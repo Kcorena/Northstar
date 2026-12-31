@@ -49,6 +49,13 @@ class JoystickView @JvmOverloads constructor(
         lineTo(5f, -42f)
     }
     private var steering = false
+    var routeLocked = false
+        set(value) {
+            if (field == value) return
+            field = value
+            if (value) steering = false
+            invalidate()
+        }
     private var pressing = false
     private var touchBearing = 0.0
     private var depth = 0f
@@ -174,6 +181,7 @@ class JoystickView @JvmOverloads constructor(
         val radius = hypot(dx, dy)
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                if (routeLocked && radius > CENTER_RADIUS) return true
                 steering = JoystickMath.isRing(radius)
                 press(radius <= CENTER_RADIUS)
                 if (!steering && !pressing) return false
@@ -203,6 +211,7 @@ class JoystickView @JvmOverloads constructor(
     }
 
     private fun turn(dx: Float, dy: Float) {
+        if (routeLocked) return
         touchBearing = JoystickMath.bearingFromScreenVector(dx, dy)
         // Keep the released frame at the finger's bearing even before the service replies.
         bearingDegrees = touchBearing

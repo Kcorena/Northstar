@@ -32,7 +32,10 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.kcorena.gpsjoystick.NorthstarApplication
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -66,13 +69,35 @@ internal fun ToolIcon(icon: Int, label: String, action: () -> Unit, tint: Color 
 }
 
 @Composable
+internal fun KeepDialogClear() {
+    val app = LocalContext.current.applicationContext as? NorthstarApplication ?: return
+    LifecycleResumeEffect(app) {
+        app.foregroundDialogs.value++
+        onPauseOrDispose { app.foregroundDialogs.value-- }
+    }
+}
+
+@Composable
 internal fun MapUtilityButtons(
     restoreStatus: String?,
     onFocusCurrent: () -> Unit,
     onRestoreRealLocation: () -> Unit,
     modifier: Modifier = Modifier,
+    currentPoint: GeoPoint? = null,
+    canTeleport: Boolean = false,
+    onPin: () -> Unit = {},
 ) {
+    var focusing by rememberSaveable { mutableStateOf(false) }
+    if (focusing) AlertDialog(
+        onDismissRequest = { focusing = false },
+        title = { Text("回到当前虚拟位置？") },
+        text = { Text("仅移动地图视角，虚拟坐标保持不变。" +
+            (currentPoint?.let { String.format(Locale.US, "\n%.6f, %.6f", it.latitude, it.longitude) } ?: "")) },
+        confirmButton = { TextButton({ focusing = false; onFocusCurrent() }) { Text("回到当前位置") } },
+        dismissButton = { TextButton({ focusing = false }) { Text("取消") } },
+    )
     var restoring by rememberSaveable { mutableStateOf(false) }
+    if (restoring || focusing) KeepDialogClear()
     if (restoring) {
         AlertDialog(
             onDismissRequest = { restoring = false },
@@ -93,7 +118,9 @@ internal fun MapUtilityButtons(
         }
         Surface(shape = CircleShape, color = Mist, shadowElevation = 4.dp) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                ToolIcon(R.drawable.ic_focus, "聚焦当前位置", onFocusCurrent)
+                ToolIcon(R.drawable.ic_pin_target, "传送到图钉位置", onPin, enabled = canTeleport)
+                HorizontalDivider(Modifier.width(22.dp))
+                ToolIcon(R.drawable.ic_focus, "回到当前虚拟位置", { focusing = true })
                 HorizontalDivider(Modifier.width(22.dp))
                 ToolIcon(R.drawable.ic_restore, "还原到真实位置", { restoring = true }, enabled = restoreStatus == null)
             }
@@ -242,6 +269,8 @@ internal fun StatusCard(
     modifier: Modifier = Modifier,
     route: List<GeoPoint> = emptyList(),
     onSaveRoute: () -> Unit = {},
+    onToggleRoute: () -> Unit = {},
+    onEndRoute: () -> Unit = {},
 ) {
     val host = LocalView.current
     val compact = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 520
@@ -299,6 +328,7 @@ internal fun StatusCard(
                 Column(Modifier.padding(horizontal = 18.dp).padding(bottom = 8.dp)) {
                     HorizontalDivider(Modifier.padding(bottom = 10.dp))
                     RouteSummary(route, onSaveRoute)
+                    RouteActions(state.running, onToggleRoute, onEndRoute)
                 }
             }
             if (deliveryStatus is DeliveryStatus.Error) {

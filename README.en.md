@@ -18,11 +18,26 @@ Download the signed APK from [Releases](https://github.com/Kcorena/Northstar/rel
 4. Tap the status row or swipe down on it to collapse the panel. Tap again or swipe up to bring the speed control back.
 5. Tap **停止虚拟定位** to restore normal location updates. Pausing keeps the simulated position active. Closing the joystick only hides the overlay.
 
-Drag the six-dot handle above the joystick to move it. Tap the adjacent arrow to return to the map. The crosshair centers the view. The curved arrow asks for confirmation before restarting the session at your real location.
+### Routes and joystick
 
-The map follows your position while walking and recenters when you steer. The fading cone and chevron indicate heading on a north-up map. Tapping a point or choosing a search result jumps to its compass pin. Explore freely during previews and route planning. Close the preview to resume following a walk. Tap the crosshair to clear the pin. The ring provides feedback on press and release only. Speed changes retain their tactile steps.
+The map follows the simulated position while walking. A fading cone and chevron show the heading on a north-up map. Drag the six-dot handle to move the joystick, or tap the arrow to return to the map.
 
-Tap the star to save a place or route. Open **我的收藏** from the bookmark beside search. Filter by name, sort by name or saved order in either direction, and tap a place to preview it. Use the down arrow at the top right to import and the up arrow to export. The public build accepts `.northstar_bak` and compatible plain JSON favorites. It skips duplicates and history. Exported files contain coordinates in plain text.
+Pause, resume or end a route beside the route summary. In another app, tap the joystick center to pause or resume and the square above it to end the route. The ring ignores direction changes and provides no haptics throughout a route, including pauses. Ending a route or reaching the destination holds the last position and restores manual steering.
+
+### Pins and favorites
+
+Tap the map to drop a pin without moving the view. Choosing a search result or saved place centers it. The pin button on the right lets you check the coordinates and distance before teleporting. Confirming the crosshair action recenters the view on your simulated position and keeps the pin. The curved arrow restores your real position after confirmation.
+
+Tap the star to save a place or route. Open **我的收藏** from the bookmark beside search. Filter by name or sort by name or saved order in either direction. **导入** detects the file format and skips duplicates and history. **导出** offers four choices.
+
+| Format | Contents |
+| --- | --- |
+| Northstar backup | All saved places and routes. Compatible plain JSON favorites can also be imported |
+| GPX route | Waypoints and ordered routes |
+| GPX track | Waypoints and one track per route |
+| KML | Points and lines |
+
+GPX and KML exchange names and coordinates. Elevations and timestamps are omitted. GPX track segments are imported separately. Keep exported files private as they contain plain-text coordinates.
 
 ## Installation and data
 
@@ -35,7 +50,6 @@ Tap the star to save a place or route. Open **我的收藏** from the bookmark b
 Editing and reusing longer routes comes first. These plans may change as we test on more devices.
 
 - **Route editing** — Drag waypoints, reorder stops, undo changes, and preview distance and travel time.
-- **GPX import and export** — Move test routes between desktop tools and the phone.
 - **Location diagnostics** — Show the last successful location update, root access and service status.
 - **English UI** — Start with the map, joystick and saved routes.
 

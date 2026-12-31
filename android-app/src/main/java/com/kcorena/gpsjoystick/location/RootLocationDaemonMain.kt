@@ -41,6 +41,7 @@ object RootLocationDaemonMain {
             emptyList()
         }
         var routeWaypointIndex = 0
+        var completedRoute = 0L
 
         try {
             while (true) {
@@ -59,6 +60,8 @@ object RootLocationDaemonMain {
                 val route = DaemonRoute.decode(routeFile.readText())
                 if (route != null && route.generation > appliedRouteGeneration) {
                     appliedRouteGeneration = route.generation
+                    if (!route.active && routeWaypoints.isNotEmpty()) state = state.copy(running = false)
+                    completedRoute = 0L
                     routeWaypoints = if (route.active) route.waypoints else emptyList()
                     routeWaypointIndex = 0
                 }
@@ -91,12 +94,17 @@ object RootLocationDaemonMain {
                     )
                     state = progress.state
                     routeWaypointIndex = progress.nextWaypointIndex
-                    if (progress.finished) routeWaypoints = emptyList()
-                } else {
+                    if (progress.finished) {
+                        completedRoute = appliedRouteGeneration
+                        routeWaypoints = emptyList()
+                    }
+                } else if (completedRoute == 0L) {
                     state = MovementEngine.advance(state, nowElapsed, nowWall)
                 }
                 RootLocationCommands.publish(state.toLocationSample()).forEach(::requireCommandSuccess)
-                snapshot = DaemonSnapshot.from(state, appliedControlGeneration)
+                // Do not step past the endpoint while the UI acknowledges completion.
+                if (completedRoute != 0L) state = state.copy(running = false)
+                snapshot = DaemonSnapshot.from(state, appliedControlGeneration).copy(completedRoute = completedRoute)
                 stateFile.writeText(snapshot.encode())
 
                 val remaining = TickMillis - (SystemClock.elapsedRealtime() - tickStarted)

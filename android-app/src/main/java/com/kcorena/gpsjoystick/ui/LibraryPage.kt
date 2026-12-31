@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kcorena.gpsjoystick.R
 import com.kcorena.gpsjoystick.data.SavedPoint
+import com.kcorena.gpsjoystick.data.ExportFormat
 import com.kcorena.gpsjoystick.data.SavedRoute
 import java.text.Collator
 import java.util.Locale
@@ -50,7 +51,7 @@ internal fun LibraryPage(
     usePoint: (SavedPoint) -> Unit, useRoute: (SavedRoute) -> Unit,
     renamePoint: (String) -> Unit, renameRoute: (String) -> Unit,
     deletePoint: (String) -> Unit, deleteRoute: (String) -> Unit,
-    onImport: () -> Unit, onExport: () -> Unit,
+    onImport: () -> Unit, onExport: (ExportFormat) -> Unit,
 ) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("library_view", Context.MODE_PRIVATE) }
@@ -59,6 +60,27 @@ internal fun LibraryPage(
     }
     var showRoutes by rememberSaveable { mutableStateOf(false) }
     var search by rememberSaveable { mutableStateOf("") }
+    var exporting by rememberSaveable { mutableStateOf(false) }
+    if (exporting) AlertDialog(
+        onDismissRequest = { exporting = false },
+        title = { Text("导出收藏") },
+        text = {
+            LazyColumn {
+                item { Text("${points.size} 个地点 · ${routes.size} 条路线", color = Muted) }
+                items(ExportFormat.entries) { format ->
+                    Column(Modifier.fillMaxWidth().clickable {
+                        exporting = false
+                        onExport(format)
+                    }.padding(vertical = 12.dp)) {
+                        Text(format.label, color = Pine, fontWeight = FontWeight.SemiBold)
+                        Text(format.detail, style = MaterialTheme.typography.bodySmall, color = Muted)
+                    }
+                    HorizontalDivider()
+                }
+            }
+        },
+        confirmButton = { TextButton({ exporting = false }) { Text("取消") } },
+    )
     var sorting by remember { mutableStateOf(false) }
     // A new sort starts at its first row in the same frame. Reusing the old state
     // anchors its first visible key, then jumps once more when scrolling to zero.
@@ -77,8 +99,8 @@ internal fun LibraryPage(
             Row(Modifier.fillMaxWidth().heightIn(min = 60.dp), verticalAlignment = Alignment.CenterVertically) {
                 ToolIcon(R.drawable.ic_back, "返回地图", onClose)
                 Text("我的收藏", Modifier.weight(1f), fontWeight = FontWeight.SemiBold, color = Ink, fontSize = 21.sp)
-                ToolIcon(R.drawable.ic_import, "导入备份", onImport)
-                ToolIcon(R.drawable.ic_export, "导出备份", onExport)
+                FileAction(R.drawable.ic_import, "导入", onImport)
+                FileAction(R.drawable.ic_export, "导出") { exporting = true }
             }
             Row(Modifier.fillMaxWidth().background(Color(0xFFEAF2ED), RoundedCornerShape(16.dp))
                 .heightIn(min = 48.dp).padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -170,4 +192,13 @@ private fun LibraryRow(name: String, detail: String, route: Boolean, use: () -> 
         title = { Text("删除收藏？") }, text = { Text(name) },
         confirmButton = { TextButton({ deleting = false; delete() }) { Text("删除", color = MaterialTheme.colorScheme.error) } },
         dismissButton = { TextButton({ deleting = false }) { Text("取消") } })
+}
+
+@Composable
+private fun FileAction(icon: Int, label: String, click: () -> Unit) {
+    Column(Modifier.widthIn(min = 52.dp).heightIn(min = 48.dp).clickable(onClick = click).padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        Icon(painterResource(icon), null, tint = Pine, modifier = Modifier.size(21.dp))
+        Text(label, fontSize = 11.sp, lineHeight = 14.sp, color = Pine)
+    }
 }

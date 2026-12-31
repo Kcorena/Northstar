@@ -8,7 +8,7 @@ import org.json.JSONObject
 import org.json.JSONException
 
 enum class LibraryBackupSource {
-    NORTHSTAR,
+    NORTHSTAR, GPX, KML,
     MOCPOGO,
 }
 
@@ -60,10 +60,12 @@ object LibraryBackupCodec {
 
     fun decode(bytes: ByteArray): DecodedLibraryBackup {
         require(bytes.isNotEmpty()) { "备份文件为空" }
+        val input = bytes.toString(StandardCharsets.UTF_8).removePrefix("\uFEFF").trimStart()
+        if (input.startsWith("<")) return Exchange.decode(input)
         val outer = try {
-            JSONObject(bytes.toString(StandardCharsets.UTF_8).removePrefix("\uFEFF"))
+            JSONObject(input)
         } catch (_: JSONException) {
-            error("无法读取备份，请选择 .northstar_bak 或明文收藏 JSON")
+            error("无法读取，请选择 .northstar_bak、GPX、KML 或收藏 JSON")
         }
         return when {
             outer.optString("format") == Format -> decodeNorthstar(outer)

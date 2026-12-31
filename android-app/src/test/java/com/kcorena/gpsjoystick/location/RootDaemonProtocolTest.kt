@@ -26,8 +26,10 @@ class RootDaemonProtocolTest {
             elapsedRealtimeNanos = 5678L,
             stateGeneration = 9L,
             appliedControlGeneration = 7L,
+            completedRoute = 15L,
         )
         assertEquals(original, DaemonSnapshot.decode(original.encode()))
+        assertEquals(original.copy(completedRoute = 0L), DaemonSnapshot.decode(original.encode().substringBeforeLast('|')))
     }
 
     @Test
