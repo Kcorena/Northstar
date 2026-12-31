@@ -15,14 +15,17 @@ Northstar 是一款用于 Android 真机测试的虚拟定位工具。你可以�
 1. 在地图上选点，或在搜索框输入地址、`纬度, 经度`。点「传送」将位置移到起点。
 2. 选择终点，点「两点」直线前往。要经过多个地点，点「多点」，依次设置途经点，再点「开始」。路线按点的顺序连线，不会自动沿道路规划。
 3. 想手动控制时，点「开启摇杆」，按提示允许在其他应用上层显示。外圈调整方向，松手后保持航向。点中心切换移动和暂停。速度在主界面调节，范围为 0.5–5.0 m/s，步长 0.5 m/s。
-4. 测试结束后点 **「停止虚拟定位」**，让系统恢复正常定位。暂停会继续保持虚拟坐标，关闭摇杆只会隐藏控件。
+4. 轻点底部的状态栏或向下滑动，收起速度和操作按钮。再点一次或向上滑动即可展开。
+5. 测试结束后点 **「停止虚拟定位」**，让系统恢复正常定位。暂停会继续保持虚拟坐标，关闭摇杆只会隐藏控件。
 
-地点和路线都可以点星标保存。在「收藏」中可以重命名、删除，或用 `.northstar_bak` 备份和迁移。备份包含明文坐标，请妥善保管。
+摇杆上方的短栏有两个控件。拖动右侧六点手柄移动摇杆，点左侧箭头返回地图。地图右边的准星用于聚焦当前位置，回转箭头可在确认后还原到真实位置并重新启动虚拟定位。
+
+地点和路线都可以点星标保存。点搜索栏右侧的书签图标，进入「收藏与路线」可以重命名、删除，或用 `.northstar_bak` 备份和迁移。备份包含明文坐标，请妥善保管。
 
 ## 安装与数据
 
 - 软件包名为 `com.kcorena.gpsjoystick`。公开版有独立签名。若已有同包名的本地测试版，请先导出收藏，签名不同的 APK 无法直接覆盖。
-- 打开地图需要网络。地图由 [MapLibre](https://maplibre.org/) 渲染，底图来自 [OpenFreeMap](https://openfreemap.org/)，地图数据 © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)。文字地址查询会提交到 [Nominatim](https://nominatim.openstreetmap.org/)，坐标输入在本机解析。
+- 打开地图需要网络。地图由 [MapLibre](https://maplibre.org/) 渲染，使用 [OpenFreeMap](https://openfreemap.org/) 的 Positron 底图，地图数据 © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)。文字地址查询会提交到 [Nominatim](https://nominatim.openstreetmap.org/)，坐标输入在本机解析。
 - 读取真实位置需要位置权限。Root 用于启动定位进程，悬浮窗权限仅用于显示摇杆。不同系统对定位服务的限制有所不同。
 
 ## 后续计划

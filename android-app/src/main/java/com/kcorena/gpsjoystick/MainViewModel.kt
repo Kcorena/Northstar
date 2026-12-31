@@ -21,6 +21,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -51,11 +52,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val restoreStatus = mutableRestoreStatus.asStateFlow()
     private val mutableMapFocusRequests = MutableSharedFlow<GeoPoint>(extraBufferCapacity = 1)
     val mapFocusRequests = mutableMapFocusRequests.asSharedFlow()
+    private var searchJob: Job? = null
     private var restoreJob: Job? = null
 
-    // Keep the movement engine and native joystick responsive at 5 Hz while giving
-    // accessibility automation a quiet window between Compose recompositions.
-    val uiState = flow {
+    // Only the MapLibre marker is sampled. The controls observe state directly.
+    val markerState = flow {
         while (currentCoroutineContext().isActive) {
             emit(state.value)
             delay(1_000L)
@@ -134,6 +135,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun searchPlaces(query: String) {
+        clearSearchResults()
         val coordinate = CoordinateParser.parse(query)
         if (coordinate != null) {
             mutableSearchResults.value = listOf(PlaceSearchResult(query, coordinate))
@@ -141,8 +143,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         mutableSearchMessage.value = "正在搜索…"
-        viewModelScope.launch(Dispatchers.IO) {
-            runCatching { geocoding.search(query) }
+        searchJob = viewModelScope.launch {
+            val response = withContext(Dispatchers.IO) { runCatching { geocoding.search(query) } }
+            response
                 .onSuccess { results ->
                     mutableSearchResults.value = results
                     mutableSearchMessage.value = if (results.isEmpty()) "没有找到结果" else null
@@ -155,6 +158,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun clearSearchResults() {
+        searchJob?.cancel()
         mutableSearchResults.value = emptyList()
         mutableSearchMessage.value = null
     }

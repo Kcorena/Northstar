@@ -12,7 +12,8 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.FrameLayout
-import android.widget.TextView
+import android.widget.ImageView
+import android.widget.LinearLayout
 import androidx.core.content.edit
 import com.kcorena.gpsjoystick.MainActivity
 import com.kcorena.gpsjoystick.NorthstarApplication
@@ -34,14 +35,10 @@ class JoystickOverlayController(
         if (container != null) return true
         if (!Settings.canDrawOverlays(context)) return false
 
-        val size = dp(156)
-        val layout = FrameLayout(context).apply {
-            clipChildren = false
-            clipToPadding = false
-        }
+        val size = dp(166)
+        val span = dp(124)
         val joystickView = JoystickView(context).apply {
             id = R.id.virtual_joystick
-            alpha = 0.72f
             bearingDegrees = app.controller.state.value.bearingDegrees
             running = app.controller.state.value.running
             onBearingChanged = { bearing ->
@@ -50,58 +47,23 @@ class JoystickOverlayController(
             }
             onRunningToggle = app.controller::toggleRunning
         }
-        layout.addView(
-            joystickView,
-            FrameLayout.LayoutParams(dp(120), dp(120)).apply {
-                gravity = Gravity.START or Gravity.BOTTOM
-            },
-        )
-        val returnButton = TextView(context).apply {
-            id = R.id.overlay_return_to_app
-            text = "↩"
-            textSize = 20f
-            gravity = Gravity.CENTER
-            setTextColor(Color.argb(220, 235, 244, 241))
-            contentDescription = "Return to Northstar app"
-            background = overlayButtonBackground()
-            setOnClickListener {
-                PendingIntent.getActivity(
-                    context,
-                    42,
-                    Intent(context, MainActivity::class.java).addFlags(
-                        Intent.FLAG_ACTIVITY_NEW_TASK or
-                            Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                            Intent.FLAG_ACTIVITY_SINGLE_TOP,
-                    ),
-                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-                ).send()
-            }
+        val layout = createOverlay(context, joystickView) {
+            PendingIntent.getActivity(
+                context,
+                42,
+                Intent(context, MainActivity::class.java).addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP,
+                ),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            ).send()
         }
-        layout.addView(
-            returnButton,
-            FrameLayout.LayoutParams(dp(36), dp(36)).apply {
-                gravity = Gravity.START or Gravity.TOP
-            },
-        )
-        val dragHandle = TextView(context).apply {
-            id = R.id.joystick_drag_handle
-            text = "✥"
-            textSize = 20f
-            gravity = Gravity.CENTER
-            setTextColor(Color.argb(210, 235, 244, 241))
-            contentDescription = "Move virtual location joystick"
-            background = overlayButtonBackground()
-        }
-        layout.addView(
-            dragHandle,
-            FrameLayout.LayoutParams(dp(36), dp(36)).apply {
-                gravity = Gravity.END or Gravity.TOP
-            },
-        )
+        val dragHandle = layout.findViewById<View>(R.id.joystick_drag_handle)
 
         val metrics = context.resources.displayMetrics
         val params = WindowManager.LayoutParams(
-            size,
+            span,
             size,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
@@ -109,10 +71,12 @@ class JoystickOverlayController(
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.START or Gravity.TOP
-            x = preferences.getInt("x", (metrics.widthPixels - size - dp(16)).coerceAtLeast(0))
+            x = preferences.getInt("x", dp(16))
+                .coerceIn(0, (metrics.widthPixels - span).coerceAtLeast(0))
             y = preferences.getInt("y", (metrics.heightPixels / 2 - size / 2).coerceAtLeast(0))
+                .coerceIn(0, (metrics.heightPixels - size).coerceAtLeast(0))
         }
-        installDragHandler(dragHandle, params, size)
+        installDragHandler(dragHandle, params, size, span)
         try {
             windowManager.addView(layout, params)
         } catch (_: SecurityException) {
@@ -148,7 +112,7 @@ class JoystickOverlayController(
         }
     }
 
-    private fun installDragHandler(handle: View, params: WindowManager.LayoutParams, size: Int) {
+    private fun installDragHandler(handle: View, params: WindowManager.LayoutParams, size: Int, span: Int) {
         var downRawX = 0f
         var downRawY = 0f
         var startX = 0
@@ -165,7 +129,7 @@ class JoystickOverlayController(
                 MotionEvent.ACTION_MOVE -> {
                     val metrics = context.resources.displayMetrics
                     params.x = (startX + (event.rawX - downRawX).roundToInt())
-                        .coerceIn(0, (metrics.widthPixels - size).coerceAtLeast(0))
+                        .coerceIn(0, (metrics.widthPixels - span).coerceAtLeast(0))
                     params.y = (startY + (event.rawY - downRawY).roundToInt())
                         .coerceIn(0, (metrics.heightPixels - size).coerceAtLeast(0))
                     container?.let { windowManager.updateViewLayout(it, params) }
@@ -185,10 +149,39 @@ class JoystickOverlayController(
     }
 
     private fun dp(value: Int): Int = (value * context.resources.displayMetrics.density).roundToInt()
+}
 
-    private fun overlayButtonBackground() = GradientDrawable().apply {
-        shape = GradientDrawable.OVAL
-        setColor(Color.argb(150, 26, 43, 49))
-        setStroke(dp(1), Color.argb(120, 187, 218, 211))
+internal fun createOverlay(context: Context, joystickView: JoystickView, onReturn: () -> Unit): FrameLayout {
+    fun dp(value: Int) = (value * context.resources.displayMetrics.density).roundToInt()
+    val layout = FrameLayout(context).apply {
+        clipChildren = false
+        clipToPadding = false
     }
+    layout.addView(
+        joystickView,
+        FrameLayout.LayoutParams(dp(120), dp(120)).apply {
+            gravity = Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM
+        },
+    )
+    val tools = LinearLayout(context).apply {
+        gravity = Gravity.CENTER
+        background = GradientDrawable().apply {
+            cornerRadius = dp(24).toFloat()
+            setColor(Color.argb(238, 250, 255, 252))
+            setStroke(dp(1), Color.argb(150, 182, 207, 198))
+        }
+    }
+    fun control(viewId: Int, icon: Int, label: String) = ImageView(context).apply {
+        id = viewId
+        setImageResource(icon)
+        scaleType = ImageView.ScaleType.CENTER
+        contentDescription = label
+        tools.addView(this, LinearLayout.LayoutParams(dp(46), dp(44)))
+    }
+    control(R.id.overlay_return_to_app, R.drawable.ic_return_map, "返回地图")
+        .setOnClickListener { onReturn() }
+    tools.addView(View(context).apply { setBackgroundColor(Color.rgb(195, 218, 208)) }, dp(1), dp(18))
+    control(R.id.joystick_drag_handle, R.drawable.ic_drag, "拖动摇杆")
+    layout.addView(tools, FrameLayout.LayoutParams(dp(94), dp(44), Gravity.TOP or Gravity.CENTER_HORIZONTAL))
+    return layout
 }

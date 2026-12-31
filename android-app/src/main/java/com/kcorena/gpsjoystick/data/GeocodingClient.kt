@@ -55,6 +55,6 @@ class GeocodingClient(context: Context) {
 
     private companion object {
         const val DEFAULT_ENDPOINT = "https://nominatim.openstreetmap.org/search"
-        const val USER_AGENT = "Northstar/0.1.1 (https://github.com/Kcorena/Northstar)"
+        const val USER_AGENT = "Northstar/0.2.0 (https://github.com/Kcorena/Northstar)"
     }
 }

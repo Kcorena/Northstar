@@ -1,0 +1,301 @@
+package com.kcorena.gpsjoystick.ui
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.kcorena.gpsjoystick.R
+import com.kcorena.gpsjoystick.data.PlaceSearchResult
+import com.kcorena.gpsjoystick.domain.JoystickMath
+import com.kcorena.gpsjoystick.domain.LocationState
+import com.kcorena.gpsjoystick.location.DeliveryStatus
+import java.util.Locale
+import kotlin.math.roundToInt
+
+internal val Pine = Color(0xFF066553)
+internal val Ink = Color(0xFF103D33)
+internal val Muted = Color(0xFF506D64)
+private val Mist = Color(0xFAFBFFFC)
+
+@Composable
+internal fun ToolIcon(icon: Int, label: String, action: () -> Unit, tint: Color = Pine, enabled: Boolean = true) {
+    IconButton(onClick = action, enabled = enabled) {
+        Icon(painterResource(icon), label, tint = if (enabled) tint else Muted.copy(alpha = .55f))
+    }
+}
+
+@Composable
+internal fun MapUtilityButtons(
+    restoreStatus: String?,
+    onFocusCurrent: () -> Unit,
+    onRestoreRealLocation: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var restoring by rememberSaveable { mutableStateOf(false) }
+    if (restoring) {
+        AlertDialog(
+            onDismissRequest = { restoring = false },
+            title = { Text("还原到真实位置？") },
+            text = { Text("当前路线会结束。获取真实位置后，将以该位置重新启动虚拟定位。") },
+            confirmButton = {
+                TextButton(onClick = { restoring = false; onRestoreRealLocation() }) { Text("还原") }
+            },
+            dismissButton = { TextButton(onClick = { restoring = false }) { Text("取消") } },
+        )
+    }
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        restoreStatus?.let {
+            Surface(Modifier.widthIn(max = 190.dp).padding(end = 8.dp), RoundedCornerShape(16.dp), Mist) {
+                Text(it, Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall,
+                    color = if (it.startsWith("还原失败")) MaterialTheme.colorScheme.error else Muted)
+            }
+        }
+        Surface(shape = CircleShape, color = Mist, shadowElevation = 4.dp) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                ToolIcon(R.drawable.ic_focus, "聚焦当前位置", onFocusCurrent)
+                HorizontalDivider(Modifier.width(22.dp))
+                ToolIcon(R.drawable.ic_restore, "还原到真实位置", { restoring = true }, enabled = restoreStatus == null)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun PlaceSearch(
+    results: List<PlaceSearchResult>,
+    message: String?,
+    onSearch: (String) -> Unit,
+    onResult: (PlaceSearchResult) -> Unit,
+    onClear: () -> Unit,
+    onLibrary: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var query by rememberSaveable { mutableStateOf("") }
+    var editing by rememberSaveable { mutableStateOf(false) }
+    val focus = LocalFocusManager.current
+    val requester = remember { FocusRequester() }
+    fun close() {
+        editing = false
+        query = ""
+        focus.clearFocus()
+        onClear()
+    }
+    fun submit() {
+        if (query.isNotBlank()) {
+            onSearch(query.trim())
+            focus.clearFocus()
+        }
+    }
+    androidx.activity.compose.BackHandler(enabled = editing) { close() }
+    Surface(modifier.widthIn(max = 530.dp).fillMaxWidth(), RoundedCornerShape(26.dp), Mist, shadowElevation = 5.dp) {
+        Column {
+            Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (editing) {
+                    ToolIcon(R.drawable.ic_back, "收起搜索", ::close)
+                    BasicTextField(
+                        query, { query = it; onClear() },
+                        Modifier.weight(1f).focusRequester(requester),
+                        singleLine = true, textStyle = MaterialTheme.typography.bodyLarge.copy(color = Ink),
+                        cursorBrush = SolidColor(Pine),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { submit() }),
+                        decorationBox = { field ->
+                            if (query.isEmpty()) Text("地址或纬度, 经度", color = Muted, maxLines = 1)
+                            field()
+                        },
+                    )
+                    TextButton(onClick = ::submit, enabled = query.isNotBlank()) { Text("搜索") }
+                    LaunchedEffect(Unit) { requester.requestFocus() }
+                } else {
+                    Row(
+                        Modifier.weight(1f).heightIn(min = 50.dp).clickable { editing = true }.padding(start = 18.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(painterResource(R.drawable.ic_search), null, tint = Pine)
+                        Spacer(Modifier.width(10.dp))
+                        Text("搜索地点或坐标", color = Muted, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    VerticalDivider(Modifier.height(21.dp))
+                    ToolIcon(R.drawable.ic_save, "收藏与路线", onLibrary)
+                    Spacer(Modifier.width(4.dp))
+                }
+            }
+            if (editing) {
+                Column(Modifier.heightIn(max = 252.dp).verticalScroll(rememberScrollState())) {
+                    message?.let { Text(it, Modifier.padding(16.dp), color = Muted) }
+                    results.forEach { result ->
+                        HorizontalDivider(Modifier.padding(horizontal = 18.dp))
+                        Text(result.name, Modifier.fillMaxWidth().clickable {
+                            close()
+                            onResult(result)
+                        }.padding(horizontal = 18.dp, vertical = 14.dp), color = Ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                    if (results.isNotEmpty()) {
+                        Text("© OpenStreetMap contributors", Modifier.padding(16.dp), color = Muted, fontSize = 12.sp)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SpeedRail(value: Float, change: (Double) -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val dragging by interaction.collectIsDraggedAsState()
+    val pressed by interaction.collectIsPressedAsState()
+    val height by animateDpAsState(if (dragging || pressed) 38.dp else 31.dp, spring(.83f, 720f), label = "Speed thumb")
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(String.format(Locale.US, "%.1f", value), color = Ink, fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
+        Text(" m/s", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 7.dp))
+        Spacer(Modifier.width(18.dp))
+        Slider(
+            value = value, valueRange = .5f..5f, steps = 8,
+            onValueChange = { change((it * 2).roundToInt() / 2.0) },
+            interactionSource = interaction,
+            modifier = Modifier.weight(1f).semantics { contentDescription = "速度，米每秒" },
+            thumb = { Box(Modifier.width(14.dp).height(height).padding(horizontal = 2.dp).background(Ink, CircleShape)) },
+            track = { slider ->
+                val fraction = (slider.value - .5f) / 4.5f
+                Box(Modifier.fillMaxWidth().height(14.dp).background(Color(0xFFD9EAE2), CircleShape)) {
+                    Box(Modifier.fillMaxHeight().fillMaxWidth(fraction).background(Color(0xFF65C9A5), CircleShape))
+                }
+            },
+        )
+    }
+}
+
+@Composable
+internal fun StatusCard(
+    state: LocationState,
+    deliveryStatus: DeliveryStatus,
+    onSpeedChanged: (Double) -> Unit,
+    onSimulationEnabledChanged: (Boolean) -> Unit,
+    overlayVisible: Boolean,
+    onToggleOverlay: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val compact = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 520
+    var expanded by rememberSaveable(compact) { mutableStateOf(!compact) }
+    val enabled = state.simulationEnabled
+    val angle = JoystickMath.displayDegrees(state.bearingDegrees)
+    val status = when {
+        deliveryStatus is DeliveryStatus.Error -> "定位异常"
+        !enabled -> "定位已关闭"
+        state.running -> "移动中"
+        else -> "已暂停"
+    }
+    val statusColor by animateColorAsState(
+        if (deliveryStatus is DeliveryStatus.Error) Color(0xFFAC432F) else if (state.running) Pine else Muted,
+        tween(140), label = "Session status",
+    )
+    Surface(modifier.widthIn(max = 530.dp).fillMaxWidth(), RoundedCornerShape(28.dp), Mist, shadowElevation = 6.dp) {
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            Column(
+                Modifier.fillMaxWidth().clickable(onClickLabel = if (expanded) "收起控制面板" else "展开控制面板") {
+                    expanded = !expanded
+                }.pointerInput(Unit) {
+                    var dy = 0f
+                    detectVerticalDragGestures(
+                        onDragStart = { dy = 0f },
+                        onDragEnd = { if (kotlin.math.abs(dy) > 12.dp.toPx()) expanded = dy < 0 },
+                    ) { _, delta -> dy += delta }
+                }.padding(horizontal = 20.dp).padding(top = 9.dp, bottom = 10.dp),
+            ) {
+                Box(Modifier.align(Alignment.CenterHorizontally).size(34.dp, 4.dp).background(Color(0xFFB9CFC4), CircleShape))
+                Spacer(Modifier.height(9.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(8.dp).background(statusColor, CircleShape))
+                            Spacer(Modifier.width(7.dp))
+                            Text(status, color = statusColor, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                            if (!expanded && enabled) {
+                                Text(String.format(Locale.US, "  %.1f m/s", state.configuredSpeedMetersPerSecond),
+                                    color = Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                        Text(
+                            String.format(Locale.US, "%.5f, %.5f", state.point.latitude, state.point.longitude),
+                            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                            color = Muted,
+                        )
+                    }
+                    Icon(painterResource(R.drawable.ic_course), null, Modifier.rotate(angle.toFloat()), tint = Pine)
+                    Text(String.format(Locale.US, " %03d°", angle), fontSize = 21.sp, fontWeight = FontWeight.Medium, color = Ink)
+                }
+            }
+            if (deliveryStatus is DeliveryStatus.Error) {
+                Text(deliveryStatus.message, Modifier.padding(horizontal = 18.dp, vertical = 4.dp),
+                    color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            }
+            AnimatedVisibility(
+                visible = expanded,
+                enter = expandVertically(tween(210), expandFrom = Alignment.Bottom),
+                exit = shrinkVertically(tween(160), shrinkTowards = Alignment.Bottom),
+            ) {
+                Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 15.dp)) {
+                    SpeedRail(state.configuredSpeedMetersPerSecond.toFloat().coerceIn(.5f, 5f), onSpeedChanged)
+                    Spacer(Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        val surface by animateColorAsState(
+                            if (overlayVisible) Color(0xFFBAEAD6) else Color(0xFFE6F2EB), tween(150), label = "Joystick",
+                        )
+                        FilledTonalButton(
+                            onClick = onToggleOverlay, modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                            colors = ButtonDefaults.filledTonalButtonColors(containerColor = surface, contentColor = Ink),
+                            contentPadding = PaddingValues(horizontal = 6.dp),
+                        ) {
+                            Icon(painterResource(R.drawable.ic_dial), null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text(if (overlayVisible) "收起摇杆" else "开启摇杆")
+                        }
+                        Button(
+                            onClick = { onSimulationEnabledChanged(!enabled) },
+                            modifier = Modifier.weight(1.16f).heightIn(min = 48.dp),
+                            contentPadding = PaddingValues(horizontal = 6.dp),
+                        ) { Text(if (enabled) "停止虚拟定位" else "启动虚拟定位") }
+                    }
+                }
+            }
+        }
+    }
+}

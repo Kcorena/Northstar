@@ -15,11 +15,10 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -38,7 +37,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -50,8 +48,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.ComposeView
@@ -76,6 +72,14 @@ import com.kcorena.gpsjoystick.data.SavedRoute
 import com.kcorena.gpsjoystick.location.DeliveryStatus
 import com.kcorena.gpsjoystick.location.LocationPublishingService
 import com.kcorena.gpsjoystick.ui.NorthstarTheme
+import com.kcorena.gpsjoystick.ui.MapUtilityButtons
+import com.kcorena.gpsjoystick.ui.PlaceSearch
+import com.kcorena.gpsjoystick.ui.StatusCard
+import com.kcorena.gpsjoystick.ui.ToolIcon
+import androidx.compose.ui.zIndex
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import java.util.Locale
 import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
@@ -85,6 +89,8 @@ import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
+import org.maplibre.android.style.layers.FillLayer
+import org.maplibre.android.style.layers.PropertyFactory.fillColor
 import org.maplibre.android.style.layers.CircleLayer
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.PropertyFactory.circleColor
@@ -175,7 +181,7 @@ class MainActivity : ComponentActivity() {
         val composeView = ComposeView(this).apply {
             setContent {
                 NorthstarTheme {
-                    val state by viewModel.uiState.collectAsStateWithLifecycle()
+                    val state by viewModel.state.collectAsStateWithLifecycle()
                     val deliveryStatus by viewModel.deliveryStatus.collectAsStateWithLifecycle()
                     val activeRoute by viewModel.activeRoute.collectAsStateWithLifecycle()
                     val searchResults by viewModel.searchResults.collectAsStateWithLifecycle()
@@ -202,6 +208,7 @@ class MainActivity : ComponentActivity() {
                         onSpeedChanged = viewModel::setSpeedMetersPerSecond,
                         onSimulationEnabledChanged = viewModel::setSimulationEnabled,
                         onSearch = viewModel::searchPlaces,
+                        onClear = viewModel::clearSearchResults,
                         onSearchResult = { result ->
                             pendingMapPoint = result.point
                             viewModel.clearSearchResults()
@@ -276,7 +283,7 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch {
-                    viewModel.uiState.collect(::updateMapMarker)
+                    viewModel.markerState.collect(::updateMapMarker)
                 }
                 launch {
                     viewModel.activeRoute.collect(::updateRouteOverlay)
@@ -369,18 +376,27 @@ class MainActivity : ComponentActivity() {
                 true
             }
             readyMap.setStyle(MapStyleUrl) { style ->
+                // Keep the basemap quiet while separating parks, woodland and water.
+                for ((id, color) in mapOf("water" to "#AED9DB", "park" to "#D1E8D5", "landcover_wood" to "#BFDDC6")) {
+                    (style.getLayer(id) as? FillLayer)?.setProperties(fillColor(color))
+                }
                 locationSource = GeoJsonSource(LocationSourceId).also(style::addSource)
                 routeSource = GeoJsonSource(RouteSourceId).also(style::addSource)
                 style.addLayer(
                     LineLayer(RouteHitLayerId, RouteSourceId).withProperties(
-                        lineColor("#147D72"),
+                        lineColor("#08785F"),
                         lineOpacity(0.01f),
                         lineWidth(24f),
                     ),
                 )
                 style.addLayer(
+                    LineLayer("route-underlay", RouteSourceId).withProperties(
+                        lineColor("#FFFFFF"), lineOpacity(.9f), lineWidth(7f),
+                    ),
+                )
+                style.addLayer(
                     LineLayer(RouteLayerId, RouteSourceId).withProperties(
-                        lineColor("#147D72"),
+                        lineColor("#08785F"),
                         lineWidth(4f),
                     ),
                 )
@@ -388,15 +404,22 @@ class MainActivity : ComponentActivity() {
                     CircleLayer(RoutePointLayerId, RouteSourceId).withProperties(
                         circleRadius(5f),
                         circleColor("#FFFFFF".toColorInt()),
-                        circleStrokeColor("#147D72".toColorInt()),
+                        circleStrokeColor("#08785F".toColorInt()),
                         circleStrokeWidth(2f),
                     ),
                 )
                 updateRouteOverlay(viewModel.activeRoute.value)
                 style.addLayer(
+                    CircleLayer("position-halo", LocationSourceId).withProperties(
+                        circleRadius(21f),
+                        circleColor("#08785F".toColorInt()),
+                        org.maplibre.android.style.layers.PropertyFactory.circleOpacity(.16f),
+                    ),
+                )
+                style.addLayer(
                     CircleLayer(LocationLayerId, LocationSourceId).withProperties(
                         circleRadius(8f),
-                        circleColor("#147D72".toColorInt()),
+                        circleColor("#08785F".toColorInt()),
                         circleStrokeColor("#FFFFFF".toColorInt()),
                         circleStrokeWidth(3f),
                     ),
@@ -477,7 +500,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private companion object {
-        const val MapStyleUrl = "https://tiles.openfreemap.org/styles/liberty"
+        const val MapStyleUrl = "https://tiles.openfreemap.org/styles/positron"
         const val LocationSourceId = "northstar-location-source"
         const val LocationLayerId = "northstar-location-layer"
         const val RouteSourceId = "northstar-route-source"
@@ -487,7 +510,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private val FavoriteGold = Color(0xFFF2A01A)
+private val FavoriteGold = Color(0xFF995C08)
 
 private sealed interface FavoriteDraft {
     val suggestedName: String
@@ -522,6 +545,7 @@ private fun NorthstarScreen(
     onSpeedChanged: (Double) -> Unit,
     onSimulationEnabledChanged: (Boolean) -> Unit,
     onSearch: (String) -> Unit,
+    onClear: () -> Unit,
     onSearchResult: (PlaceSearchResult) -> Unit,
     onDismissPoint: () -> Unit,
     onTeleport: (GeoPoint) -> Unit,
@@ -558,22 +582,23 @@ private fun NorthstarScreen(
                 modifier = Modifier.fillMaxSize(),
             )
 
-            SearchBar(
+            PlaceSearch(
+                onClear = onClear,
+                onLibrary = onOpenLibrary,
                 results = searchResults,
                 message = searchMessage,
                 onSearch = onSearch,
                 onResult = onSearchResult,
                 modifier = Modifier
-                    .align(Alignment.TopCenter)
+                    .align(Alignment.TopCenter).zIndex(1f)
                     .padding(horizontal = 18.dp, vertical = 14.dp),
             )
 
-            StatusCard(
+            if (multiPointDraft.isEmpty()) StatusCard(
                 state = state,
                 deliveryStatus = deliveryStatus,
                 onSpeedChanged = onSpeedChanged,
                 onSimulationEnabledChanged = onSimulationEnabledChanged,
-                onOpenLibrary = onOpenLibrary,
                 overlayVisible = overlayVisible,
                 onToggleOverlay = onToggleOverlay,
                 modifier = Modifier
@@ -597,13 +622,13 @@ private fun NorthstarScreen(
                         )
                     },
                     onCancel = onMultiCancel,
-                    modifier = Modifier.align(Alignment.CenterStart).padding(16.dp),
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp),
                 )
             } else if (activeRoute.isNotEmpty()) {
                 Surface(
                     modifier = Modifier
-                        .align(Alignment.CenterStart)
-                        .padding(16.dp)
+                        .align(Alignment.TopStart)
+                        .padding(start = 18.dp, top = 78.dp)
                         .clickable {
                             favoriteDraft = FavoriteDraft.Route(
                                 suggestedName = "路线 ${activeRoute.size - 1} 段",
@@ -613,7 +638,7 @@ private fun NorthstarScreen(
                     shape = RoundedCornerShape(16.dp),
                     color = Color.White.copy(alpha = 0.95f),
                 ) {
-                    Text("☆ 路线行走中 · ${activeRoute.size - 1} 段", Modifier.padding(12.dp), color = FavoriteGold)
+                    Text("收藏路线 · ${activeRoute.size - 1} 段", Modifier.padding(12.dp), color = FavoriteGold)
                 }
             }
         }
@@ -679,195 +704,6 @@ private fun NorthstarScreen(
 }
 
 @Composable
-private fun MapUtilityButtons(
-    restoreStatus: String?,
-    onFocusCurrent: () -> Unit,
-    onRestoreRealLocation: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(18.dp),
-        color = Color.White.copy(alpha = 0.94f),
-        shadowElevation = 8.dp,
-    ) {
-        Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            OutlinedButton(onClick = onFocusCurrent) { Text("◎ 聚焦") }
-            OutlinedButton(onClick = onRestoreRealLocation, enabled = restoreStatus == null) {
-                Text("↺ 还原")
-            }
-            restoreStatus?.let {
-                Text(
-                    text = it,
-                    modifier = Modifier.size(width = 132.dp, height = 52.dp),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (it.startsWith("还原失败")) Color(0xFFB44A3F) else Color(0xFF66716E),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun SearchBar(
-    results: List<PlaceSearchResult>,
-    message: String?,
-    onSearch: (String) -> Unit,
-    onResult: (PlaceSearchResult) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    var query by rememberSaveable { mutableStateOf("") }
-    val focusManager = LocalFocusManager.current
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        color = Color.White.copy(alpha = 0.96f),
-        tonalElevation = 4.dp,
-        shadowElevation = 8.dp,
-        shape = RoundedCornerShape(22.dp),
-    ) {
-        Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("⌕", fontSize = 24.sp, color = MaterialTheme.colorScheme.primary)
-                BasicTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(horizontal = 12.dp),
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(
-                        onDone = {
-                            if (query.isNotBlank()) onSearch(query)
-                            focusManager.clearFocus()
-                        },
-                    ),
-                    decorationBox = { innerField ->
-                        if (query.isBlank()) {
-                            Text("搜索地址或输入纬度, 经度", color = Color(0xFF66716E))
-                        }
-                        innerField()
-                    },
-                )
-                TextButton(onClick = { if (query.isNotBlank()) onSearch(query) }) { Text("搜索") }
-            }
-            message?.let { Text(it, color = Color(0xFF66716E), style = MaterialTheme.typography.bodySmall) }
-            results.forEach { result ->
-                TextButton(
-                    onClick = { onResult(result) },
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(result.name, maxLines = 2, modifier = Modifier.fillMaxWidth())
-                }
-            }
-            if (results.isNotEmpty()) {
-                Text(
-                    "搜索数据 © OpenStreetMap contributors",
-                    color = Color(0xFF66716E),
-                    style = MaterialTheme.typography.labelSmall,
-                )
-            }
-        }
-    }
-}
-@Composable
-private fun StatusCard(
-    state: LocationState,
-    deliveryStatus: DeliveryStatus,
-    onSpeedChanged: (Double) -> Unit,
-    onSimulationEnabledChanged: (Boolean) -> Unit,
-    onOpenLibrary: () -> Unit,
-    overlayVisible: Boolean,
-    onToggleOverlay: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = 0.97f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 10.dp),
-    ) {
-        Column(modifier = Modifier.padding(18.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column {
-                    Text(
-                        text = when {
-                            !state.simulationEnabled -> "虚拟定位未启动"
-                            state.running -> "正在移动"
-                            else -> "已暂停 · 位置保持中"
-                        },
-                        style = MaterialTheme.typography.titleMedium,
-                        color = if (state.running) Color(0xFFB44A3F) else MaterialTheme.colorScheme.primary,
-                    )
-                    Text(
-                        text = String.format(
-                            Locale.US,
-                            "%.5f, %.5f",
-                            state.point.latitude,
-                            state.point.longitude,
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color(0xFF66716E),
-                    )
-                }
-                Text(
-                    text = String.format(Locale.US, "%03.0f°", state.bearingDegrees),
-                    style = MaterialTheme.typography.headlineSmall,
-                )
-            }
-
-            Spacer(Modifier.height(12.dp))
-            Text(
-                text = String.format(
-                    Locale.US,
-                    "速度 %.1f m/s",
-                    state.configuredSpeedMetersPerSecond,
-                ),
-                style = MaterialTheme.typography.labelLarge,
-            )
-            Slider(
-                value = state.configuredSpeedMetersPerSecond.toFloat().coerceIn(0.5f, 5f),
-                onValueChange = { onSpeedChanged(it.toDouble()) },
-                valueRange = 0.5f..5f,
-                steps = 8,
-            )
-            if (deliveryStatus is DeliveryStatus.Error) {
-                Text(
-                    text = deliveryStatus.message,
-                    color = Color(0xFFB44A3F),
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                Spacer(Modifier.height(8.dp))
-            }
-            OutlinedButton(onClick = onToggleOverlay, modifier = Modifier.fillMaxWidth()) {
-                Text(if (overlayVisible) "关闭摇杆" else "开启摇杆")
-            }
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = onOpenLibrary, modifier = Modifier.weight(1f)) {
-                    Text("收藏")
-                }
-                Button(
-                onClick = { onSimulationEnabledChanged(!state.simulationEnabled) },
-                modifier = Modifier.weight(1f),
-            ) {
-                Text(
-                    when {
-                        state.simulationEnabled -> "停止虚拟定位"
-                        else -> "启动虚拟定位"
-                    },
-                )
-            }
-            }
-        }
-    }
-}
-
-@Composable
 private fun PointActionDialog(
     currentPoint: GeoPoint,
     point: GeoPoint,
@@ -883,22 +719,18 @@ private fun PointActionDialog(
             color = Color.White,
             tonalElevation = 8.dp,
         ) {
-            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(
-                        "☆",
-                        color = FavoriteGold,
-                        fontSize = 40.sp,
-                        modifier = Modifier.clickable(onClick = onFavorite),
-                    )
-                    Text("×", fontSize = 32.sp, color = Color(0xFF66716E), modifier = Modifier.clickable(onClick = onDismiss))
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("选中地点", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                    ToolIcon(R.drawable.ic_star, "收藏", onFavorite, FavoriteGold)
+                    ToolIcon(R.drawable.ic_close, "关闭", onDismiss)
                 }
                 DetailRow("坐标", String.format(Locale.US, "%.6f, %.6f", point.latitude, point.longitude))
                 DetailRow("距离", String.format(Locale.US, "%.1f m", Geodesy.distanceMeters(currentPoint, point)))
                 Button(onClick = onTeleport, modifier = Modifier.fillMaxWidth()) { Text("传送") }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedButton(onClick = onDirect, modifier = Modifier.weight(1f)) { Text("两点") }
-                    OutlinedButton(onClick = onMulti, modifier = Modifier.weight(1f)) { Text("多点") }
+                    OutlinedButton(onClick = onDirect, modifier = Modifier.weight(1f), contentPadding = PaddingValues(4.dp)) { Text("两点") }
+                    OutlinedButton(onClick = onMulti, modifier = Modifier.weight(1f), contentPadding = PaddingValues(4.dp)) { Text("多点") }
                 }
             }
         }
@@ -907,9 +739,9 @@ private fun PointActionDialog(
 
 @Composable
 private fun DetailRow(label: String, value: String) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, color = Color(0xFF66716E))
-        Text(value)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(label, color = Color(0xFF506D64))
+        Text(value, Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.End)
     }
 }
 
@@ -918,15 +750,15 @@ private fun RouteActionDialog(points: List<GeoPoint>, onDismiss: () -> Unit, onF
     val distance = points.zipWithNext { from, to -> Geodesy.distanceMeters(from, to) }.sum()
     Dialog(onDismissRequest = onDismiss) {
         Surface(shape = RoundedCornerShape(24.dp), color = Color.White, tonalElevation = 8.dp) {
-            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("☆", color = FavoriteGold, fontSize = 40.sp, modifier = Modifier.clickable(onClick = onFavorite))
-                    Text("×", fontSize = 32.sp, color = Color(0xFF66716E), modifier = Modifier.clickable(onClick = onDismiss))
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("当前路线", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                    ToolIcon(R.drawable.ic_star, "收藏", onFavorite, FavoriteGold)
+                    ToolIcon(R.drawable.ic_close, "关闭", onDismiss)
                 }
-                Text("当前路线", style = MaterialTheme.typography.titleLarge)
                 DetailRow("路段", "${points.size - 1}")
                 DetailRow("直线距离", String.format(Locale.US, "%.1f m", distance))
-                Text("点击黄色星标收藏此路线", color = Color(0xFF66716E))
+                Text("点星标保存路线", color = Color(0xFF506D64))
             }
         }
     }
@@ -940,12 +772,12 @@ private fun MultiPointBar(
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(modifier = modifier, shape = RoundedCornerShape(18.dp), color = Color.White.copy(alpha = 0.96f)) {
+    Surface(modifier = modifier.widthIn(max = 530.dp).fillMaxWidth(), shape = RoundedCornerShape(24.dp), color = Color.White.copy(alpha = 0.98f)) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("多点规划 · ${points.size - 1} 个目标点")
+            Text("多点规划 · ${points.size - 1} 个目标点", style = MaterialTheme.typography.titleMedium)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Button(onClick = onStart) { Text("开始") }
-                OutlinedButton(onClick = onSave) { Text("☆ 收藏路线", color = FavoriteGold) }
+                Button(onClick = onStart, modifier = Modifier.weight(1f), contentPadding = PaddingValues(4.dp)) { Text("开始") }
+                OutlinedButton(onClick = onSave, modifier = Modifier.weight(1f), contentPadding = PaddingValues(4.dp)) { Text("收藏", color = FavoriteGold) }
                 TextButton(onClick = onCancel) { Text("取消") }
             }
         }
@@ -973,10 +805,10 @@ private fun LibraryDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        Surface(Modifier.fillMaxSize(), color = Color(0xFFF6F7FA)) {
+        Surface(Modifier.fillMaxSize(), color = Color(0xFFF3F8F5)) {
             Column(Modifier.padding(horizontal = 18.dp, vertical = 28.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("‹", fontSize = 40.sp, modifier = Modifier.clickable(onClick = onDismiss))
+                    ToolIcon(R.drawable.ic_back, "返回地图", onDismiss)
                     Text("收藏与路线", style = MaterialTheme.typography.headlineSmall)
                 }
                 Row(
@@ -988,13 +820,20 @@ private fun LibraryDialog(
                 }
                 Spacer(Modifier.height(20.dp))
                 Row(
-                    Modifier.fillMaxWidth().background(Color(0xFFE9EDF5), RoundedCornerShape(14.dp)),
+                    Modifier.fillMaxWidth().background(Color(0xFFDDECE4), RoundedCornerShape(14.dp)),
                 ) {
                     LibraryTab("地点(${points.size})", selected = !showRoutes, Modifier.weight(1f)) { showRoutes = false }
                     LibraryTab("路线(${routes.size})", selected = showRoutes, Modifier.weight(1f)) { showRoutes = true }
                 }
                 Spacer(Modifier.height(18.dp))
+                val empty = if (showRoutes) routes.isEmpty() else points.isEmpty()
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (empty) {
+                        item {
+                            Text(if (showRoutes) "规划路线后，点星标保存路线。" else "在地图上选点后，点星标保存地点。",
+                                Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
                     if (showRoutes) {
                         items(routes, key = { it.id }) { item ->
                             SavedItemCard(
@@ -1046,7 +885,7 @@ private fun LibraryTab(label: String, selected: Boolean, modifier: Modifier, onC
         Text(
             label,
             modifier = Modifier.padding(vertical = 12.dp),
-            color = if (selected) MaterialTheme.colorScheme.primary else Color(0xFF66716E),
+            color = if (selected) MaterialTheme.colorScheme.primary else Color(0xFF506D64),
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         )
     }
@@ -1067,7 +906,7 @@ private fun SavedItemCard(
     ) {
         Column(Modifier.padding(16.dp)) {
             Text(name, style = MaterialTheme.typography.titleMedium, maxLines = 2)
-            Text(subtitle, color = Color(0xFF66716E), style = MaterialTheme.typography.bodySmall)
+            Text(subtitle, color = Color(0xFF506D64), style = MaterialTheme.typography.bodySmall)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = onUse) { Text("使用") }
                 TextButton(onClick = onRename) { Text("修改名称") }

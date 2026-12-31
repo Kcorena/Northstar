@@ -15,14 +15,17 @@ Download the signed APK from [Releases](https://github.com/Kcorena/Northstar/rel
 1. Pick a point on the map or search for an address or `latitude, longitude`. Tap **传送** to set the starting position.
 2. Select a destination and tap **两点** to travel in a straight line. For a longer route, choose **多点**, add waypoints in order, then tap **开始**. Segments connect the points directly, without road routing.
 3. Tap **开启摇杆** and allow the overlay to steer from another app. The outer ring sets the bearing, which stays fixed when you lift your finger. Tap the center to pause or resume. Set the speed on the main screen from 0.5 to 5.0 m/s in 0.5 m/s steps.
-4. Tap **停止虚拟定位** to restore normal location updates. Pausing keeps the simulated position active. Closing the joystick only hides the overlay.
+4. Tap the status row or swipe down on it to collapse the panel. Tap again or swipe up to bring the speed control back.
+5. Tap **停止虚拟定位** to restore normal location updates. Pausing keeps the simulated position active. Closing the joystick only hides the overlay.
 
-Tap the star to save a place or route. Open **收藏** to rename or delete entries, or to import and export a `.northstar_bak` file. Backups contain coordinates in plain text.
+Drag the six-dot handle above the joystick to move it. Tap the adjacent arrow to return to the map. The crosshair centers the view. The curved arrow asks for confirmation before restarting the session at your real location.
+
+Tap the star to save a place or route. Tap the bookmark next to the search field to open **收藏与路线** and rename or delete entries, or to import and export a `.northstar_bak` file. Backups contain coordinates in plain text.
 
 ## Installation and data
 
 - The package ID is `com.kcorena.gpsjoystick`. Public releases have a dedicated signing key. If a local test build uses the same package ID, export your library first. Android cannot install an update signed with a different key.
-- The map needs an internet connection. [MapLibre](https://maplibre.org/) renders tiles from [OpenFreeMap](https://openfreemap.org/), with data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). Address searches go to [Nominatim](https://nominatim.openstreetmap.org/). Coordinates are parsed locally.
+- The map needs an internet connection. [MapLibre](https://maplibre.org/) renders the Positron basemap from [OpenFreeMap](https://openfreemap.org/), with data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). Address searches go to [Nominatim](https://nominatim.openstreetmap.org/). Coordinates are parsed locally.
 - Northstar uses location permission to read the actual position, root to run the location service, and overlay permission for the floating joystick. Support varies across Android builds.
 
 ## Roadmap
