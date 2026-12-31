@@ -702,7 +702,7 @@ private fun NorthstarScreen(
         NorthstarDialog(
             R.drawable.ic_course, "前往路线起点？", { savedRouteTarget = null },
             "传送并开始", { savedRouteTarget = null; onUseSavedRoute(route) },
-        ) { Text("将虚拟位置移到「${route.name}」的起点，随后开始行走。") }
+        ) { Text("将传送到「${route.name}」的起点并开始行走。") }
     }
     var favoriteDraft by remember { mutableStateOf<FavoriteDraft?>(null) }
     if (showLibrary) {

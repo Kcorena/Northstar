@@ -149,7 +149,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (!isActive) return@launch
             val matches = (local + addresses).distinctBy { it.point }.take(6)
             mutableSearchResults.value = matches
-            mutableSearchMessage.value = if (matches.isEmpty()) "暂无建议，按键盘搜索键继续查找" else null
+            mutableSearchMessage.value = if (matches.isEmpty()) "暂无建议，可按搜索键查找" else null
         }
     }
 
@@ -205,7 +205,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (restoreJob?.isActive == true) return
         restoreJob = viewModelScope.launch {
             val previous = state.value
-            mutableRestoreStatus.value = "正在暂时释放虚拟定位并读取真实位置…"
+            mutableRestoreStatus.value = "正在读取真实位置…"
             try {
                 cancelRoute()
                 controller.setRunning(false)

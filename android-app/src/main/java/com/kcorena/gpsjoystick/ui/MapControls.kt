@@ -95,7 +95,7 @@ internal fun MapUtilityButtons(
             R.drawable.ic_pin_target, "查看图钉位置？", { viewingPin = false },
             "图钉居中", { viewingPin = false; onFocusPin(pinnedPoint) },
         ) {
-            Text("只移动地图视角，虚拟位置保持不变。")
+            Text("仅移动视角，虚拟位置不变。")
             Coordinates(pinnedPoint)
         }
     }
@@ -104,7 +104,7 @@ internal fun MapUtilityButtons(
             R.drawable.ic_focus, "回到虚拟位置？", { focusing = false },
             "回到当前位置", { focusing = false; onFocusCurrent() },
         ) {
-            Text("将地图对准当前虚拟位置，保留图钉。")
+            Text("回到当前位置，保留图钉。")
             Coordinates(currentPoint)
         }
     }
@@ -112,7 +112,7 @@ internal fun MapUtilityButtons(
         NorthstarDialog(
             R.drawable.ic_restore, "还原到真实位置？", { restoring = false },
             "确认还原", { restoring = false; onRestoreRealLocation() },
-        ) { Text("当前路线会结束。获取真实位置后，将从那里重新启动虚拟定位。") }
+        ) { Text("将结束当前路线，\n从真实位置重启虚拟定位。") }
     }
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         restoreStatus?.let {
@@ -315,7 +315,7 @@ internal fun StatusCard(
                             Spacer(Modifier.width(7.dp))
                             Text(status, color = statusColor, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                             if (!expanded && enabled) {
-                                Text(String.format(Locale.US, "  %.1f m/s", state.configuredSpeedMetersPerSecond),
+                                Text(String.format(Locale.US, "  %.1f\u00A0m/s", state.configuredSpeedMetersPerSecond),
                                     color = Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }

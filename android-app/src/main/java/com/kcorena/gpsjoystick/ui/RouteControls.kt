@@ -29,8 +29,8 @@ import java.util.Locale
 
 internal fun routeDistance(points: List<GeoPoint>): String {
     val meters = (1 until points.size).sumOf { Geodesy.distanceMeters(points[it - 1], points[it]) }
-    return if (meters < 1000) String.format(Locale.US, "%.0f m", meters)
-    else String.format(Locale.US, "%.2f km", meters / 1000)
+    return if (meters < 1000) String.format(Locale.US, "%.0f\u00A0m", meters)
+    else String.format(Locale.US, "%.2f\u00A0km", meters / 1000)
 }
 
 @Composable
@@ -97,7 +97,7 @@ internal fun RouteSummary(points: List<GeoPoint>, onSave: () -> Unit, planning: 
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(if (planning) "多点规划" else if (points.size == 2) "两点直达" else "多点路线", color = Ink, fontWeight = FontWeight.SemiBold)
-            Text("全程 $distance  ·  ${points.size - 1} 段", color = Muted, fontSize = 13.sp)
+            Text("全程 $distance  ·  ${points.size - 1}\u00A0段", color = Muted, fontSize = 13.sp)
         }
         Surface(onClick = onSave, shape = CircleShape, color = Color(0xFFE1F2E9)) {
             Row(Modifier.padding(horizontal = 13.dp).heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -161,7 +161,7 @@ internal fun RouteActionDialog(points: List<GeoPoint>, onDismiss: () -> Unit, on
         R.drawable.ic_course, if (points.size == 2) "两点直达" else "多点路线", onDismiss,
         "收藏路线", onFavorite, cancel = "返回地图",
     ) {
-        Text("全程 ${routeDistance(points)}  ·  ${points.size - 1} 段", color = Ink)
+        Text("全程 ${routeDistance(points)}  ·  ${points.size - 1}\u00A0段", color = Ink)
         listOf("起点" to points.first(), "终点" to points.last()).forEach { (label, point) ->
             Text(String.format(Locale.US, "%s   %.5f, %.5f", label, point.latitude, point.longitude))
         }
@@ -177,7 +177,7 @@ internal fun MultiPointBar(
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 10.dp, bottom = 16.dp)) {
             PanelGrip()
             RouteSummary(points, onSave, planning = true)
-            Text("轻点地图或搜索地点，继续添加途经点", Modifier.padding(vertical = 12.dp), color = Muted, fontSize = 13.sp)
+            Text("点地图或搜索，添加途经点", Modifier.padding(vertical = 12.dp), color = Muted, fontSize = 13.sp)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 TextButton(onClick = onCancel) { Text("取消") }
                 TextButton(onClick = onUndo, enabled = points.size > 2) { Text("撤销") }
@@ -190,7 +190,7 @@ internal fun MultiPointBar(
 @Composable
 internal fun TeleportDialog(from: GeoPoint, to: GeoPoint, routing: Boolean, dismiss: () -> Unit, confirm: () -> Unit) {
     NorthstarDialog(R.drawable.ic_course, "传送虚拟位置？", dismiss, "确认传送", confirm) {
-        Text("将虚拟位置移到所选地点，相距 ${routeDistance(listOf(from, to))}。")
+        Text("距当前位置 ${routeDistance(listOf(from, to))}")
         Coordinates(to)
         if (routing) Text("传送会结束当前路线。", color = MaterialTheme.colorScheme.error)
     }

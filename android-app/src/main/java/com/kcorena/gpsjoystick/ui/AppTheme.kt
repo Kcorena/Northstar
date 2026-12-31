@@ -1,6 +1,8 @@
 package com.kcorena.gpsjoystick.ui
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
@@ -20,10 +22,21 @@ private val NorthstarColors = lightColorScheme(
     onSurface = Color(0xFF13372F),
 )
 
+// Balance short Chinese paragraphs at large font scales without shrinking the user's text.
+private val NorthstarType = Typography().run {
+    copy(
+        bodyLarge = bodyLarge.copy(lineBreak = LineBreak.Heading),
+        bodyMedium = bodyMedium.copy(lineBreak = LineBreak.Heading),
+        bodySmall = bodySmall.copy(lineBreak = LineBreak.Heading),
+        labelLarge = labelLarge.copy(lineBreak = LineBreak.Heading),
+    )
+}
+
 @Composable
 fun NorthstarTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = NorthstarColors,
+        typography = NorthstarType,
         content = content,
     )
 }

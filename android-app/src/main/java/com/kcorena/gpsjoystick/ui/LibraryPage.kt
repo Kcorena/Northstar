@@ -126,12 +126,12 @@ internal fun LibraryPage(
             HorizontalDivider(color = Color(0xFFDCE7E0))
             LazyColumn(Modifier.weight(1f), state = listState) {
                 if (if (showRoutes) walks.isEmpty() else places.isEmpty()) item {
-                    Text(if (search.isNotBlank()) "没有匹配的收藏" else "在地图上点星标保存地点或路线",
+                    Text(if (search.isNotBlank()) "没有匹配的收藏" else "点星标收藏地点或路线",
                         Modifier.padding(vertical = 36.dp), color = Muted)
                 }
                 if (showRoutes) items(walks, key = { "r" + it.id }) { route ->
                     val distance = remember(route) { routeDistance(route.points) }
-                    LibraryRow(route.name, "${route.points.size} 个点  ·  $distance", true, { useRoute(route) },
+                    LibraryRow(route.name, "${route.points.size}\u00A0个点  ·  $distance", true, { useRoute(route) },
                         { renameRoute(route.id) }, { deleteRoute(route.id) })
                 } else items(places, key = { "p" + it.id }) { point ->
                     LibraryRow(point.name, String.format(Locale.US, "%.5f, %.5f", point.point.latitude, point.point.longitude),
@@ -167,7 +167,7 @@ private fun LibraryRow(name: String, detail: String, route: Boolean, use: () -> 
         Column(Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 13.dp)) {
             Text(name, color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (!name.contains(detail)) {
-                Text(detail, color = Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(detail, color = Muted, fontSize = 12.sp)
             }
         }
         Box {

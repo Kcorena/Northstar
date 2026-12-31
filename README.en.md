@@ -22,7 +22,7 @@ Download the signed APK from [Releases](https://github.com/Kcorena/Northstar/rel
 
 The map follows the simulated position while walking. A fading cone and chevron show the heading on a north-up map. Drag the six-dot handle to move the joystick, or tap the arrow to return to the map.
 
-Pause, resume or end a route beside the route summary. In another app, tap the joystick center to pause or resume and the red square above it to request a stop. Tap **结束** to confirm. Cancel or wait eight seconds to leave the route running or paused as before. The ring ignores direction changes and provides no haptics throughout a route, including pauses. Ending a route or reaching the destination holds the last position and restores manual steering.
+Pause, resume or end a route beside the route summary. In another app, tap the joystick center to pause or resume and the red square above it to request a stop. Tap the checkmark on the right to end the route. Tap the cross on the left or wait eight seconds to leave the route running or paused as before. The ring ignores direction changes and provides no haptics throughout a route, including pauses. Ending a route or reaching the destination holds the last position and restores manual steering.
 
 ### Pins and favorites
 

@@ -14,7 +14,9 @@ import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.TextView
+import android.widget.ImageButton
+import android.content.res.ColorStateList
+import android.graphics.drawable.RippleDrawable
 import androidx.core.content.edit
 import com.kcorena.gpsjoystick.MainActivity
 import com.kcorena.gpsjoystick.NorthstarApplication
@@ -110,51 +112,43 @@ class JoystickOverlayController(
     private fun confirmRouteStop(layout: FrameLayout) {
         val route = app.activeRoute.value
         if (route.isEmpty() || stopPrompt != null) return
-        fun pill(color: Int) = GradientDrawable().apply {
-            cornerRadius = dp(24).toFloat()
-            setColor(color)
-        }
         val prompt = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             isClickable = true
-            setPadding(dp(6), dp(12), dp(6), dp(7))
-            background = pill(0xFFFAFFFC.toInt()).apply { setStroke(dp(1), 0xFFCEE4D9.toInt()) }
-            elevation = dp(3).toFloat()
+            background = GradientDrawable().apply {
+                cornerRadius = dp(30).toFloat()
+                setColor(0xFFFAFFFC.toInt())
+                setStroke(dp(1), 0xFFCEE4D9.toInt())
+            }
+            elevation = dp(2).toFloat()
         }
-        prompt.addView(TextView(context).apply {
-            text = "结束路线？"
-            textSize = 14f
-            gravity = Gravity.CENTER
-            setTextColor(0xFF103D33.toInt())
-            setPadding(0, 0, 0, dp(10))
-        })
-        val actions = LinearLayout(context).apply { gravity = Gravity.CENTER }
-        fun action(label: String, fill: Int, ink: Int, click: () -> Unit) {
-            val button = TextView(context).apply {
-                text = label
-                textSize = 13f
-                gravity = Gravity.CENTER
-                setTextColor(ink)
-                background = pill(fill)
-                isFocusable = true
+        fun action(icon: Int, label: String, fill: Int, click: () -> Unit) {
+            val disc = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(fill)
+            }
+            val button = ImageButton(context).apply {
+                setImageResource(icon)
+                contentDescription = label
+                background = RippleDrawable(ColorStateList.valueOf(0x2800241A), disc, null)
+                setPadding(dp(11), dp(11), dp(11), dp(11))
+                scaleType = ImageView.ScaleType.FIT_CENTER
                 setOnClickListener { click() }
             }
-            actions.addView(button, LinearLayout.LayoutParams(0, dp(46), 1f).apply {
-                marginStart = dp(2)
-                marginEnd = dp(2)
-            })
+            prompt.addView(button, LinearLayout.LayoutParams(dp(48), dp(48)))
         }
-        action("取消", 0xFFE5F1EA.toInt(), 0xFF066553.toInt()) { dismissStopPrompt() }
-        action("结束", 0xFFB13E30.toInt(), Color.WHITE) {
+        action(R.drawable.ic_close, "取消结束路线", 0xFFE5F1EA.toInt()) { dismissStopPrompt() }
+        prompt.addView(View(context), dp(8), 1)
+        action(R.drawable.ic_confirm, "确认结束路线", 0xFF066553.toInt()) {
             if (stopPrompt === prompt && route === app.activeRoute.value) app.cancelRoute()
             dismissStopPrompt()
         }
-        prompt.addView(actions, LinearLayout.LayoutParams(-1, -2))
         stopPrompt = prompt
         joystick?.visibility = View.INVISIBLE
         layout.findViewById<View>(R.id.overlay_end_route).isEnabled = false
-        layout.addView(prompt, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
+        layout.addView(prompt, FrameLayout.LayoutParams(dp(116), dp(60), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
+            topMargin = dp(52)
+        })
         prompt.postDelayed(dismissStop, 8000L)
     }
 

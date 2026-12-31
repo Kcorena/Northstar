@@ -98,9 +98,9 @@ class MapControlsTest {
     }
 
     @Test
-    fun distanceIncludesIntermediateStops() {
-        assertEquals("111 m", routeDistance(listOf(origin, east)))
-        assertEquals("222 m", routeDistance(listOf(origin, east, origin)))
-        assertEquals("1.11 km", routeDistance(listOf(origin, GeoPoint(0.0, 0.01))))
+    fun distanceIncludesIntermediateStopsAndKeepsItsUnitOnTheSameLine() {
+        assertEquals("111\u00A0m", routeDistance(listOf(origin, east)))
+        assertEquals("222\u00A0m", routeDistance(listOf(origin, east, origin)))
+        assertEquals("1.11\u00A0km", routeDistance(listOf(origin, GeoPoint(0.0, 0.01))))
     }
 }
