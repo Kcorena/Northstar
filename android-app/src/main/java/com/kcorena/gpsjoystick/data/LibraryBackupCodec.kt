@@ -5,6 +5,7 @@ import java.nio.charset.StandardCharsets
 import java.time.Instant
 import org.json.JSONArray
 import org.json.JSONObject
+import org.json.JSONException
 
 enum class LibraryBackupSource {
     NORTHSTAR,
@@ -59,11 +60,19 @@ object LibraryBackupCodec {
 
     fun decode(bytes: ByteArray): DecodedLibraryBackup {
         require(bytes.isNotEmpty()) { "备份文件为空" }
-        val outer = JSONObject(bytes.toString(StandardCharsets.UTF_8))
+        val outer = try {
+            JSONObject(bytes.toString(StandardCharsets.UTF_8).removePrefix("\uFEFF"))
+        } catch (_: JSONException) {
+            error("无法读取备份，请选择 .northstar_bak 或 MocPOGO 明文 JSON")
+        }
         return when {
             outer.optString("format") == Format -> decodeNorthstar(outer)
-            outer.optString("appName").equals("MocPOGO", ignoreCase = true) -> decodeMocPogo(outer)
-            else -> error("不支持的备份格式")
+            outer.has("iv") && outer.has("payload") ->
+                error("不支持加密备份。可导入 .northstar_bak 或 MocPOGO 明文 JSON")
+            outer.optString("appName").trim().let { it.isEmpty() || it.equals("MocPOGO", true) } &&
+                (outer.optJSONArray("deliverFavorites") != null || outer.optJSONArray("walkFavorites") != null) ->
+                decodeMocPogo(outer)
+            else -> error("未识别到收藏，请选择 .northstar_bak 或 MocPOGO 明文 JSON")
         }
     }
 
@@ -77,6 +86,10 @@ object LibraryBackupCodec {
     private fun decodeMocPogo(root: JSONObject): DecodedLibraryBackup {
         val points = root.optJSONArray("deliverFavorites").toSavedPoints("lat", "lng")
         val routes = root.optJSONArray("walkFavorites").toSavedRoutes("coordinates", "lat", "lng")
+        require(points.isNotEmpty() || routes.isNotEmpty() ||
+            (root.optJSONArray("deliverFavorites")?.length() ?: 0) +
+            (root.optJSONArray("walkFavorites")?.length() ?: 0) == 0
+        ) { "MocPOGO 收藏中没有可读取的地点或路线" }
         val ignored = (root.optJSONArray("deliverHistories")?.length() ?: 0) +
             (root.optJSONArray("walkHistories")?.length() ?: 0)
         return DecodedLibraryBackup(LibraryBackupSource.MOCPOGO, points, routes, ignored)

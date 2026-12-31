@@ -80,6 +80,18 @@ class LocationController(
         externalAuthority = value
     }
 
+    fun applyTick(snapshot: LocationState, routeActive: Boolean, acknowledged: Boolean) {
+        mutableState.update { current ->
+            val followRoute = routeActive && acknowledged
+            snapshot.copy(
+                bearingDegrees = if (followRoute) snapshot.bearingDegrees else current.bearingDegrees,
+                running = if (followRoute) snapshot.running else current.running,
+                configuredSpeedMetersPerSecond = current.configuredSpeedMetersPerSecond,
+                simulationEnabled = current.simulationEnabled,
+            )
+        }
+    }
+
     fun applyAuthoritativeState(
         authoritative: LocationState,
         includeControls: Boolean,

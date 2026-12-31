@@ -8,7 +8,7 @@ import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 import org.json.JSONArray
 
-data class PlaceSearchResult(val name: String, val point: GeoPoint)
+data class PlaceSearchResult(val name: String, val point: GeoPoint, val fromOsm: Boolean = false)
 
 class GeocodingClient(context: Context) {
     private val preferences = context.getSharedPreferences("geocoding", Context.MODE_PRIVATE)
@@ -48,6 +48,7 @@ class GeocodingClient(context: Context) {
             val item = array.getJSONObject(index)
             PlaceSearchResult(
                 name = item.getString("display_name"),
+                fromOsm = true,
                 point = GeoPoint(item.getString("lat").toDouble(), item.getString("lon").toDouble()),
             )
         }
@@ -55,6 +56,6 @@ class GeocodingClient(context: Context) {
 
     private companion object {
         const val DEFAULT_ENDPOINT = "https://nominatim.openstreetmap.org/search"
-        const val USER_AGENT = "Northstar/0.2.0 (https://github.com/Kcorena/Northstar)"
+        const val USER_AGENT = "Northstar/0.2.1 (https://github.com/Kcorena/Northstar)"
     }
 }

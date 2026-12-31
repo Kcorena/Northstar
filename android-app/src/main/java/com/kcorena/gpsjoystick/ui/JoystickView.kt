@@ -202,6 +202,8 @@ class JoystickView @JvmOverloads constructor(
 
     private fun turn(dx: Float, dy: Float) {
         touchBearing = JoystickMath.bearingFromScreenVector(dx, dy)
+        // Keep the released frame at the finger's bearing even before the service replies.
+        bearingDegrees = touchBearing
         onBearingChanged?.invoke(touchBearing)
         invalidate()
     }

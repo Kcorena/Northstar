@@ -1,0 +1,63 @@
+package com.kcorena.gpsjoystick
+
+import com.kcorena.gpsjoystick.data.PlaceSearchResult
+import com.kcorena.gpsjoystick.data.localMatches
+import com.kcorena.gpsjoystick.data.looksLikeCoordinate
+import com.kcorena.gpsjoystick.domain.GeoPoint
+import com.kcorena.gpsjoystick.domain.LocationController
+import com.kcorena.gpsjoystick.domain.LocationState
+import com.kcorena.gpsjoystick.ui.routeDistance
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.*
+import org.junit.Test
+
+class MapControlsTest {
+    private val origin = GeoPoint(0.0, 0.0)
+    private val east = GeoPoint(0.0, 0.001)
+
+    @Test
+    fun staleTickDoesNotRevertManualSteeringOrSpeed() = runTest {
+        val initial = LocationState(origin)
+        val controller = LocationController(this, initial)
+        controller.setBearing(135.0)
+        controller.setSpeedMetersPerSecond(4.5)
+        controller.toggleRunning()
+        controller.applyTick(initial.copy(point = east), routeActive = false, acknowledged = true)
+        val state = controller.state.value
+        assertEquals(135.0, state.bearingDegrees, 0.0)
+        assertEquals(4.5, state.configuredSpeedMetersPerSecond, 0.0)
+        assertTrue(state.running)
+        assertEquals(east, state.point)
+    }
+
+    @Test
+    fun onlyAnAcknowledgedRouteMaySteerAndStop() = runTest {
+        val initial = LocationState(origin, running = true)
+        val controller = LocationController(this, initial)
+        val arrived = initial.copy(point = east, bearingDegrees = 90.0, running = false)
+        controller.applyTick(arrived, routeActive = true, acknowledged = false)
+        assertTrue(controller.state.value.running)
+        controller.applyTick(arrived, routeActive = true, acknowledged = true)
+        assertEquals(90.0, controller.state.value.bearingDegrees, 0.0)
+        assertFalse(controller.state.value.running)
+    }
+
+    @Test
+    fun singleCharacterSuggestionsRankPrefixesAndDeduplicate() {
+        val a = PlaceSearchResult("市东站", origin)
+        val b = PlaceSearchResult("东门", east)
+        val all = listOf(a, b, b)
+        assertEquals(listOf(b, a), localMatches("东", all))
+        assertEquals(listOf(a), localMatches("东站", all))
+        assertTrue(localMatches("", all).isEmpty())
+        assertTrue(looksLikeCoordinate("－３２．４， 12"))
+        assertFalse(looksLikeCoordinate("东门"))
+    }
+
+    @Test
+    fun distanceIncludesIntermediateStops() {
+        assertEquals("111 m", routeDistance(listOf(origin, east)))
+        assertEquals("222 m", routeDistance(listOf(origin, east, origin)))
+        assertEquals("1.11 km", routeDistance(listOf(origin, GeoPoint(0.0, 0.01))))
+    }
+}

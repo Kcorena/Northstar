@@ -45,6 +45,7 @@ import com.kcorena.gpsjoystick.R
 import com.kcorena.gpsjoystick.data.PlaceSearchResult
 import com.kcorena.gpsjoystick.domain.JoystickMath
 import com.kcorena.gpsjoystick.domain.LocationState
+import com.kcorena.gpsjoystick.domain.GeoPoint
 import com.kcorena.gpsjoystick.location.DeliveryStatus
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -52,7 +53,7 @@ import kotlin.math.roundToInt
 internal val Pine = Color(0xFF066553)
 internal val Ink = Color(0xFF103D33)
 internal val Muted = Color(0xFF506D64)
-private val Mist = Color(0xFAFBFFFC)
+internal val Mist = Color(0xFAFBFFFC)
 
 @Composable
 internal fun ToolIcon(icon: Int, label: String, action: () -> Unit, tint: Color = Pine, enabled: Boolean = true) {
@@ -106,6 +107,7 @@ internal fun PlaceSearch(
     onClear: () -> Unit,
     onLibrary: () -> Unit,
     modifier: Modifier = Modifier,
+    onSuggest: (String) -> Unit = {},
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var editing by rememberSaveable { mutableStateOf(false) }
@@ -130,7 +132,7 @@ internal fun PlaceSearch(
                 if (editing) {
                     ToolIcon(R.drawable.ic_back, "收起搜索", ::close)
                     BasicTextField(
-                        query, { query = it; onClear() },
+                        query, { query = it; onSuggest(it.trim()) },
                         Modifier.weight(1f).focusRequester(requester),
                         singleLine = true, textStyle = MaterialTheme.typography.bodyLarge.copy(color = Ink),
                         cursorBrush = SolidColor(Pine),
@@ -141,7 +143,11 @@ internal fun PlaceSearch(
                             field()
                         },
                     )
-                    TextButton(onClick = ::submit, enabled = query.isNotBlank()) { Text("搜索") }
+                    if (query.isNotEmpty()) ToolIcon(R.drawable.ic_close, "清空输入", {
+                        query = ""
+                        onClear()
+                        requester.requestFocus()
+                    })
                     LaunchedEffect(Unit) { requester.requestFocus() }
                 } else {
                     Row(
@@ -167,7 +173,7 @@ internal fun PlaceSearch(
                             onResult(result)
                         }.padding(horizontal = 18.dp, vertical = 14.dp), color = Ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
-                    if (results.isNotEmpty()) {
+                    if (results.any { it.fromOsm }) {
                         Text("© OpenStreetMap contributors", Modifier.padding(16.dp), color = Muted, fontSize = 12.sp)
                     }
                 }
@@ -184,7 +190,11 @@ private fun SpeedRail(value: Float, change: (Double) -> Unit) {
     val pressed by interaction.collectIsPressedAsState()
     val height by animateDpAsState(if (dragging || pressed) 38.dp else 31.dp, spring(.83f, 720f), label = "Speed thumb")
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(String.format(Locale.US, "%.1f", value), color = Ink, fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
+        val numberWidth = with(androidx.compose.ui.platform.LocalDensity.current) { 43.sp.toDp() }
+        Text(String.format(Locale.US, "%.1f", value), Modifier.width(numberWidth),
+            color = Ink, fontSize = 26.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+            style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
+            textAlign = androidx.compose.ui.text.style.TextAlign.End)
         Text(" m/s", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 7.dp))
         Spacer(Modifier.width(18.dp))
         Slider(
@@ -212,6 +222,8 @@ internal fun StatusCard(
     overlayVisible: Boolean,
     onToggleOverlay: () -> Unit,
     modifier: Modifier = Modifier,
+    route: List<GeoPoint> = emptyList(),
+    onSaveRoute: () -> Unit = {},
 ) {
     val compact = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 520
     var expanded by rememberSaveable(compact) { mutableStateOf(!compact) }
@@ -261,6 +273,12 @@ internal fun StatusCard(
                     }
                     Icon(painterResource(R.drawable.ic_course), null, Modifier.rotate(angle.toFloat()), tint = Pine)
                     Text(String.format(Locale.US, " %03d°", angle), fontSize = 21.sp, fontWeight = FontWeight.Medium, color = Ink)
+                }
+            }
+            if (route.size >= 2) {
+                Column(Modifier.padding(horizontal = 18.dp).padding(bottom = 8.dp)) {
+                    HorizontalDivider(Modifier.padding(bottom = 10.dp))
+                    RouteSummary(route, onSaveRoute)
                 }
             }
             if (deliveryStatus is DeliveryStatus.Error) {

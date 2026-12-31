@@ -53,6 +53,23 @@ class LibraryBackupCodecTest {
     }
 
     @Test
+    fun plainFavoritesWithoutAppLabelAndWithBomAreRecognized() {
+        val text = """{"deliverFavorites":[{"name":"A","lat":1,"lng":2}]}"""
+        val result = LibraryBackupCodec.decode(("\uFEFF" + text).toByteArray())
+        assertEquals(GeoPoint(1.0, 2.0), result.points.single().point)
+    }
+
+    @Test
+    fun invalidFilesExplainSupportedFormats() {
+        for (text in listOf("""{"iv":"a","payload":"b"}""", "broken", """{"appName":"MocPOGO"}""")) {
+            val error = assertThrows(IllegalStateException::class.java) {
+                LibraryBackupCodec.decode(text.toByteArray())
+            }
+            assertEquals(true, error.message!!.contains(".northstar_bak"))
+        }
+    }
+
+    @Test
     fun unknownBackupIsRejected() {
         assertThrows(IllegalStateException::class.java) {
             LibraryBackupCodec.decode("{\"version\":1}".toByteArray())

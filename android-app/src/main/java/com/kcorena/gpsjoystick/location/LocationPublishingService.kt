@@ -6,8 +6,6 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
 import android.os.IBinder
-import android.os.Handler
-import android.os.Looper
 import com.kcorena.gpsjoystick.MainActivity
 import com.kcorena.gpsjoystick.NorthstarApplication
 import com.kcorena.gpsjoystick.R
@@ -23,6 +21,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class LocationPublishingService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -32,7 +31,6 @@ class LocationPublishingService : Service() {
     private var explicitStop = false
     private var retainErrorOnDestroy = false
     private lateinit var overlay: JoystickOverlayController
-    private val mainHandler = Handler(Looper.getMainLooper())
 
     override fun onCreate() {
         super.onCreate()
@@ -90,21 +88,24 @@ class LocationPublishingService : Service() {
                         .distinctUntilChanged()
                         .collect { daemon.updateControls(app.controller.state.value) }
                 }
-                launch {
+                launch(Dispatchers.Main.immediate) {
                     app.controller.state.collect { state ->
-                        mainHandler.post {
-                            overlay.updateState(state.bearingDegrees, state.running)
-                        }
+                        overlay.updateState(state.bearingDegrees, state.running)
                     }
                 }
 
                 while (isActive) {
                     daemon.storage.readError()?.let { throw RootCommandException(it) }
                     daemon.readSnapshot()?.let { snapshot ->
-                        app.controller.applyAuthoritativeState(
-                            authoritative = snapshot.toLocationState(),
-                            includeControls = snapshot.appliedControlGeneration >= daemon.latestControlGeneration,
-                        )
+                        // A tick can predate a drag even before the command writer wakes up.
+                        // Only a live route can supply a new heading or finish a walk.
+                        withContext(Dispatchers.Main.immediate) {
+                            app.controller.applyTick(
+                                snapshot.toLocationState(),
+                                routeActive = app.activeRoute.value.isNotEmpty(),
+                                acknowledged = snapshot.appliedControlGeneration >= daemon.latestControlGeneration,
+                            )
+                        }
                     }
                     delay(200L)
                 }

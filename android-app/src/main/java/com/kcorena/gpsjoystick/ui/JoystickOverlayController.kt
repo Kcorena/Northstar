@@ -42,7 +42,7 @@ class JoystickOverlayController(
             bearingDegrees = app.controller.state.value.bearingDegrees
             running = app.controller.state.value.running
             onBearingChanged = { bearing ->
-                app.cancelRoute()
+                if (app.activeRoute.value.isNotEmpty()) app.cancelRoute()
                 app.controller.setBearing(bearing)
             }
             onRunningToggle = app.controller::toggleRunning

@@ -5,6 +5,9 @@ import android.content.Intent
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.kcorena.gpsjoystick.data.GeocodingClient
+import com.kcorena.gpsjoystick.data.PlaceSuggestions
+import com.kcorena.gpsjoystick.data.looksLikeCoordinate
+import kotlinx.coroutines.CancellationException
 import com.kcorena.gpsjoystick.data.PlaceSearchResult
 import com.kcorena.gpsjoystick.data.SavedLibraryRepository
 import com.kcorena.gpsjoystick.data.LibraryImportSummary
@@ -134,12 +137,46 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         app.cancelRoute()
     }
 
+    private val suggestions = PlaceSuggestions(app)
+
+    fun suggestPlaces(query: String) {
+        clearSearchResults()
+        if (query.isBlank()) return
+        val coordinate = CoordinateParser.parse(query)
+        if (coordinate != null) {
+            mutableSearchResults.value = listOf(PlaceSearchResult(query, coordinate))
+            return
+        }
+        val local = suggestions.matches(query, savedPoints.value)
+        mutableSearchResults.value = local
+        if (looksLikeCoordinate(query)) return
+        searchJob = viewModelScope.launch {
+            delay(220L)
+            if (local.isEmpty()) mutableSearchMessage.value = "正在查找地点…"
+            val addresses = try {
+                suggestions.lookup(query)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                emptyList()
+            }
+            if (!isActive) return@launch
+            val matches = (local + addresses).distinctBy { it.point }.take(6)
+            mutableSearchResults.value = matches
+            mutableSearchMessage.value = if (matches.isEmpty()) "暂无建议，按键盘搜索键继续查找" else null
+        }
+    }
+
     fun searchPlaces(query: String) {
         clearSearchResults()
         val coordinate = CoordinateParser.parse(query)
         if (coordinate != null) {
             mutableSearchResults.value = listOf(PlaceSearchResult(query, coordinate))
             mutableSearchMessage.value = null
+            return
+        }
+        if (looksLikeCoordinate(query)) {
+            mutableSearchMessage.value = "请输入有效的纬度和经度"
             return
         }
         mutableSearchMessage.value = "正在搜索…"

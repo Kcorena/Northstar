@@ -18,7 +18,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -62,7 +61,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.kcorena.gpsjoystick.domain.GeoPoint
-import com.kcorena.gpsjoystick.domain.Geodesy
 import com.kcorena.gpsjoystick.domain.LocationState
 import com.kcorena.gpsjoystick.data.PlaceSearchResult
 import com.kcorena.gpsjoystick.data.LibraryBackupSource
@@ -72,14 +70,15 @@ import com.kcorena.gpsjoystick.data.SavedRoute
 import com.kcorena.gpsjoystick.location.DeliveryStatus
 import com.kcorena.gpsjoystick.location.LocationPublishingService
 import com.kcorena.gpsjoystick.ui.NorthstarTheme
+import com.kcorena.gpsjoystick.ui.PointActionDialog
+import com.kcorena.gpsjoystick.ui.RouteActionDialog
+import com.kcorena.gpsjoystick.ui.MultiPointBar
 import com.kcorena.gpsjoystick.ui.MapUtilityButtons
 import com.kcorena.gpsjoystick.ui.PlaceSearch
 import com.kcorena.gpsjoystick.ui.StatusCard
 import com.kcorena.gpsjoystick.ui.ToolIcon
 import androidx.compose.ui.zIndex
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import java.util.Locale
 import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
@@ -100,6 +99,9 @@ import org.maplibre.android.style.layers.PropertyFactory.circleStrokeWidth
 import org.maplibre.android.style.layers.PropertyFactory.lineColor
 import org.maplibre.android.style.layers.PropertyFactory.lineOpacity
 import org.maplibre.android.style.layers.PropertyFactory.lineWidth
+import org.maplibre.android.style.layers.PropertyFactory.lineJoin
+import org.maplibre.android.style.layers.PropertyFactory.lineCap
+import org.maplibre.android.style.expressions.Expression
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
@@ -208,9 +210,13 @@ class MainActivity : ComponentActivity() {
                         onSpeedChanged = viewModel::setSpeedMetersPerSecond,
                         onSimulationEnabledChanged = viewModel::setSimulationEnabled,
                         onSearch = viewModel::searchPlaces,
+                        onSuggest = viewModel::suggestPlaces,
                         onClear = viewModel::clearSearchResults,
                         onSearchResult = { result ->
-                            pendingMapPoint = result.point
+                            if (multiPointDraft.isNotEmpty()) {
+                                multiPointDraft = multiPointDraft + result.point
+                                updateRouteOverlay(multiPointDraft)
+                            } else pendingMapPoint = result.point
                             viewModel.clearSearchResults()
                             moveMapCamera(result.point)
                         },
@@ -235,6 +241,12 @@ class MainActivity : ComponentActivity() {
                             multiPointDraft = emptyList()
                         },
                         onMultiSave = viewModel::saveRoute,
+                        onMultiUndo = {
+                            if (multiPointDraft.size > 2) {
+                                multiPointDraft = multiPointDraft.dropLast(1)
+                                updateRouteOverlay(multiPointDraft)
+                            }
+                        },
                         onMultiCancel = {
                             multiPointDraft = emptyList()
                             updateRouteOverlay(activeRoute)
@@ -391,13 +403,12 @@ class MainActivity : ComponentActivity() {
                 )
                 style.addLayer(
                     LineLayer("route-underlay", RouteSourceId).withProperties(
-                        lineColor("#FFFFFF"), lineOpacity(.9f), lineWidth(7f),
+                        lineColor("#FAFFFC"), lineOpacity(.95f), lineWidth(8f), lineJoin("round"), lineCap("round"),
                     ),
                 )
                 style.addLayer(
                     LineLayer(RouteLayerId, RouteSourceId).withProperties(
-                        lineColor("#08785F"),
-                        lineWidth(4f),
+                        lineColor("#087960"), lineWidth(4.5f), lineJoin("round"), lineCap("round"),
                     ),
                 )
                 style.addLayer(
@@ -407,6 +418,14 @@ class MainActivity : ComponentActivity() {
                         circleStrokeColor("#08785F".toColorInt()),
                         circleStrokeWidth(2f),
                     ),
+                )
+                style.addLayer(
+                    CircleLayer("route-destination", RouteSourceId)
+                        .withFilter(Expression.has("destination"))
+                        .withProperties(
+                            circleRadius(7f), circleColor("#103D33".toColorInt()),
+                            circleStrokeColor("#FAFFFC".toColorInt()), circleStrokeWidth(3f),
+                        ),
                 )
                 updateRouteOverlay(viewModel.activeRoute.value)
                 style.addLayer(
@@ -451,7 +470,11 @@ class MainActivity : ComponentActivity() {
         }
         val coordinates = displayPoints.map { Point.fromLngLat(it.longitude, it.latitude) }
         val features = mutableListOf(Feature.fromGeometry(LineString.fromLngLats(coordinates)))
-        features += coordinates.map(Feature::fromGeometry)
+        features += coordinates.mapIndexed { index, coordinate ->
+            Feature.fromGeometry(coordinate).apply {
+                if (index == coordinates.lastIndex) addBooleanProperty("destination", true)
+            }
+        }
         routeSource?.setGeoJson(FeatureCollection.fromFeatures(features))
     }
 
@@ -510,7 +533,6 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private val FavoriteGold = Color(0xFF995C08)
 
 private sealed interface FavoriteDraft {
     val suggestedName: String
@@ -545,6 +567,7 @@ private fun NorthstarScreen(
     onSpeedChanged: (Double) -> Unit,
     onSimulationEnabledChanged: (Boolean) -> Unit,
     onSearch: (String) -> Unit,
+    onSuggest: (String) -> Unit,
     onClear: () -> Unit,
     onSearchResult: (PlaceSearchResult) -> Unit,
     onDismissPoint: () -> Unit,
@@ -555,6 +578,7 @@ private fun NorthstarScreen(
     onMultiStart: () -> Unit,
     onMultiSave: (String, List<GeoPoint>) -> Unit,
     onMultiCancel: () -> Unit,
+    onMultiUndo: () -> Unit,
     onOpenLibrary: () -> Unit,
     onCloseLibrary: () -> Unit,
     onUseSavedPoint: (SavedPoint) -> Unit,
@@ -588,6 +612,7 @@ private fun NorthstarScreen(
                 results = searchResults,
                 message = searchMessage,
                 onSearch = onSearch,
+                onSuggest = onSuggest,
                 onResult = onSearchResult,
                 modifier = Modifier
                     .align(Alignment.TopCenter).zIndex(1f)
@@ -601,6 +626,10 @@ private fun NorthstarScreen(
                 onSimulationEnabledChanged = onSimulationEnabledChanged,
                 overlayVisible = overlayVisible,
                 onToggleOverlay = onToggleOverlay,
+                route = activeRoute,
+                onSaveRoute = {
+                    favoriteDraft = FavoriteDraft.Route("路线 ${activeRoute.size - 1} 段", activeRoute)
+                },
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(16.dp),
@@ -622,24 +651,9 @@ private fun NorthstarScreen(
                         )
                     },
                     onCancel = onMultiCancel,
+                    onUndo = onMultiUndo,
                     modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp),
                 )
-            } else if (activeRoute.isNotEmpty()) {
-                Surface(
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(start = 18.dp, top = 78.dp)
-                        .clickable {
-                            favoriteDraft = FavoriteDraft.Route(
-                                suggestedName = "路线 ${activeRoute.size - 1} 段",
-                                points = activeRoute,
-                            )
-                        },
-                    shape = RoundedCornerShape(16.dp),
-                    color = Color.White.copy(alpha = 0.95f),
-                ) {
-                    Text("收藏路线 · ${activeRoute.size - 1} 段", Modifier.padding(12.dp), color = FavoriteGold)
-                }
             }
         }
     }
@@ -704,87 +718,6 @@ private fun NorthstarScreen(
 }
 
 @Composable
-private fun PointActionDialog(
-    currentPoint: GeoPoint,
-    point: GeoPoint,
-    onDismiss: () -> Unit,
-    onTeleport: () -> Unit,
-    onDirect: () -> Unit,
-    onMulti: () -> Unit,
-    onFavorite: () -> Unit,
-) {
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = Color.White,
-            tonalElevation = 8.dp,
-        ) {
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("选中地点", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                    ToolIcon(R.drawable.ic_star, "收藏", onFavorite, FavoriteGold)
-                    ToolIcon(R.drawable.ic_close, "关闭", onDismiss)
-                }
-                DetailRow("坐标", String.format(Locale.US, "%.6f, %.6f", point.latitude, point.longitude))
-                DetailRow("距离", String.format(Locale.US, "%.1f m", Geodesy.distanceMeters(currentPoint, point)))
-                Button(onClick = onTeleport, modifier = Modifier.fillMaxWidth()) { Text("传送") }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedButton(onClick = onDirect, modifier = Modifier.weight(1f), contentPadding = PaddingValues(4.dp)) { Text("两点") }
-                    OutlinedButton(onClick = onMulti, modifier = Modifier.weight(1f), contentPadding = PaddingValues(4.dp)) { Text("多点") }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun DetailRow(label: String, value: String) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(label, color = Color(0xFF506D64))
-        Text(value, Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.End)
-    }
-}
-
-@Composable
-private fun RouteActionDialog(points: List<GeoPoint>, onDismiss: () -> Unit, onFavorite: () -> Unit) {
-    val distance = points.zipWithNext { from, to -> Geodesy.distanceMeters(from, to) }.sum()
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(shape = RoundedCornerShape(24.dp), color = Color.White, tonalElevation = 8.dp) {
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("当前路线", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                    ToolIcon(R.drawable.ic_star, "收藏", onFavorite, FavoriteGold)
-                    ToolIcon(R.drawable.ic_close, "关闭", onDismiss)
-                }
-                DetailRow("路段", "${points.size - 1}")
-                DetailRow("直线距离", String.format(Locale.US, "%.1f m", distance))
-                Text("点星标保存路线", color = Color(0xFF506D64))
-            }
-        }
-    }
-}
-
-@Composable
-private fun MultiPointBar(
-    points: List<GeoPoint>,
-    onStart: () -> Unit,
-    onSave: () -> Unit,
-    onCancel: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Surface(modifier = modifier.widthIn(max = 530.dp).fillMaxWidth(), shape = RoundedCornerShape(24.dp), color = Color.White.copy(alpha = 0.98f)) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("多点规划 · ${points.size - 1} 个目标点", style = MaterialTheme.typography.titleMedium)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Button(onClick = onStart, modifier = Modifier.weight(1f), contentPadding = PaddingValues(4.dp)) { Text("开始") }
-                OutlinedButton(onClick = onSave, modifier = Modifier.weight(1f), contentPadding = PaddingValues(4.dp)) { Text("收藏", color = FavoriteGold) }
-                TextButton(onClick = onCancel) { Text("取消") }
-            }
-        }
-    }
-}
-
-@Composable
 private fun LibraryDialog(
     points: List<SavedPoint>,
     routes: List<SavedRoute>,
@@ -818,7 +751,11 @@ private fun LibraryDialog(
                     OutlinedButton(onClick = onImportBackup) { Text("导入备份") }
                     OutlinedButton(onClick = onExportBackup) { Text("导出备份") }
                 }
-                Spacer(Modifier.height(20.dp))
+                Text(
+                    "支持 .northstar_bak 和 MocPOGO 明文 JSON。导入会合并收藏并跳过重复项。",
+                    Modifier.padding(vertical = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
+                )
                 Row(
                     Modifier.fillMaxWidth().background(Color(0xFFDDECE4), RoundedCornerShape(14.dp)),
                 ) {
