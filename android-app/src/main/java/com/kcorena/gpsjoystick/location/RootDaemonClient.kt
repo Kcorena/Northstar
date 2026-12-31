@@ -1,0 +1,160 @@
+package com.kcorena.gpsjoystick.location
+
+import android.content.Context
+import com.kcorena.gpsjoystick.domain.LocationState
+import com.kcorena.gpsjoystick.domain.GeoPoint
+import java.util.concurrent.atomic.AtomicLong
+
+class RootDaemonClient(context: Context) {
+    val storage = RootDaemonStorage(context.filesDir)
+    private val sourceApk = context.applicationInfo.sourceDir
+    private val controlGeneration = AtomicLong(
+        (storage.readSnapshot()?.appliedControlGeneration ?: 0L) + 1L,
+    )
+    private val repositionGeneration = AtomicLong(
+        (DaemonReposition.decode(storage.repositionFile.readText())?.generation ?: 0L) + 1L,
+    )
+    private val routeGeneration = AtomicLong(
+        (DaemonRoute.decode(storage.routeFile.readText())?.generation ?: 0L) + 1L,
+    )
+    @Volatile
+    var latestControlGeneration: Long = 0L
+        private set
+    private var rootSession: RootShellSession? = null
+
+    fun start(initialState: LocationState) {
+        storage.clearError()
+        storage.writeInitialState(DaemonSnapshot.from(initialState))
+        updateControls(initialState.copy(simulationEnabled = true))
+
+        val session = openRootSession().also { rootSession = it }
+        val pid = shellQuote(storage.pidFile.absolutePath)
+        val apk = shellQuote(sourceApk)
+        val directory = shellQuote(storage.directory.absolutePath)
+        val className = RootLocationDaemonMain::class.java.name
+        val command = "if [ -s $pid ] && kill -0 \"\$(cat $pid)\" 2>/dev/null; then " +
+            "echo already-running; else CLASSPATH=$apk nohup app_process /system/bin $className " +
+            "$directory >/dev/null 2>&1 & echo started; fi"
+        session.requireSuccess(command)
+
+        repeat(30) {
+            val snapshot = storage.readSnapshot()
+            if (snapshot?.enabled == true && storage.pidFile.readText().trim().isNotEmpty()) return
+            storage.readError()?.let { throw RootCommandException(it) }
+            Thread.sleep(100L)
+        }
+        throw RootCommandException("root 守护进程启动超时")
+    }
+
+    fun updateControls(state: LocationState) {
+        val generation = controlGeneration.getAndIncrement()
+        storage.writeControl(
+            DaemonControl(
+                generation = generation,
+                enabled = state.simulationEnabled,
+                running = state.running,
+                bearingDegrees = state.bearingDegrees,
+                speedMetersPerSecond = state.configuredSpeedMetersPerSecond,
+            ),
+        )
+        latestControlGeneration = generation
+    }
+
+    fun readSnapshot(): DaemonSnapshot? = storage.readSnapshot()
+
+    fun reposition(point: GeoPoint) {
+        storage.writeReposition(
+            DaemonReposition(
+                generation = repositionGeneration.getAndIncrement(),
+                point = point,
+            ),
+        )
+    }
+
+    fun startRoute(waypoints: List<GeoPoint>) {
+        storage.writeRoute(
+            DaemonRoute(
+                generation = routeGeneration.getAndIncrement(),
+                active = true,
+                waypoints = waypoints,
+            ),
+        )
+    }
+
+    fun cancelRoute() {
+        storage.writeRoute(
+            DaemonRoute(
+                generation = routeGeneration.getAndIncrement(),
+                active = false,
+                waypoints = emptyList(),
+            ),
+        )
+    }
+
+    fun stop() {
+        val current = storage.readSnapshot()?.toLocationState()
+            ?: LocationState(point = com.kcorena.gpsjoystick.domain.GeoPoint(0.0, 0.0))
+        updateControls(current.withSimulationEnabled(false))
+
+        repeat(15) {
+            if (storage.pidFile.readText().trim().isEmpty()) {
+                disconnect()
+                return
+            }
+            Thread.sleep(100L)
+        }
+
+        val session = rootSession ?: openRootSession().also { rootSession = it }
+        RootLocationCommands.stop.forEach { command ->
+            try {
+                session.execute(command)
+            } catch (_: Exception) {
+                // The daemon may already have removed the providers.
+            }
+        }
+        val pidPath = shellQuote(storage.pidFile.absolutePath)
+        session.execute("if [ -s $pidPath ]; then kill \"\$(cat $pidPath)\" 2>/dev/null || true; fi")
+        storage.pidFile.writeText("")
+        storage.writeSnapshot(
+            DaemonSnapshot.from(current.withSimulationEnabled(false), latestControlGeneration),
+        )
+        disconnect()
+    }
+
+    fun recordFailedStart(state: LocationState) {
+        val stopped = state.withSimulationEnabled(false)
+        updateControls(stopped)
+        if (storage.pidFile.readText().trim().isEmpty()) {
+            storage.writeSnapshot(DaemonSnapshot.from(stopped, latestControlGeneration))
+        }
+    }
+
+    fun disconnect() {
+        rootSession?.close()
+        rootSession = null
+    }
+
+    private fun openRootSession(): RootShellSession {
+        val session = RootShellSession.open()
+        val identity = try {
+            session.execute("id -u")
+        } catch (_: Exception) {
+            session.close()
+            throw RootCommandException("Magisk 拒绝了 root 请求，请授权 Northstar 后重试")
+        }
+        if (identity.exitCode != 0 || identity.output.lineSequence().lastOrNull() != "0") {
+            session.close()
+            throw RootCommandException("未获得 root 权限，请在 Magisk 中授权 Northstar")
+        }
+        return session
+    }
+
+    private fun RootShellSession.requireSuccess(command: String) {
+        val result = execute(command)
+        if (result.exitCode != 0) {
+            throw RootCommandException(result.output.ifBlank { "root 守护进程命令执行失败" })
+        }
+    }
+
+    private fun shellQuote(value: String): String = "'${value.replace("'", "'\\''")}'"
+}

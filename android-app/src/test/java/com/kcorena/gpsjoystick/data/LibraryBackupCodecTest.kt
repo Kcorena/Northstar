@@ -1,0 +1,61 @@
+package com.kcorena.gpsjoystick.data
+
+import com.kcorena.gpsjoystick.domain.GeoPoint
+import java.nio.charset.StandardCharsets
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
+import org.junit.Test
+
+class LibraryBackupCodecTest {
+    @Test
+    fun northstarBackupRoundTripsPointsAndRoutes() {
+        val point = SavedPoint("point-id", "Home", GeoPoint(-36.85, 174.76))
+        val route = SavedRoute(
+            "route-id",
+            "Walk",
+            listOf(GeoPoint(-36.85, 174.76), GeoPoint(-36.86, 174.77)),
+        )
+
+        val decoded = LibraryBackupCodec.decode(LibraryBackupCodec.encode(listOf(point), listOf(route)))
+
+        assertEquals(LibraryBackupSource.NORTHSTAR, decoded.source)
+        assertEquals(listOf(point), decoded.points)
+        assertEquals(listOf(route), decoded.routes)
+    }
+
+    @Test
+    fun mocPogoJsonImportsFavoritesAndCountsIgnoredHistory() {
+        val payload = JSONObject().apply {
+            put("appName", "MocPOGO")
+            put("deliverFavorites", JSONArray().put(JSONObject().apply {
+                put("name", "Point")
+                put("lat", "-36.85")
+                put("lng", "174.76")
+            }))
+            put("walkFavorites", JSONArray().put(JSONObject().apply {
+                put("name", "Route")
+                put("coordinates", JSONArray()
+                    .put(JSONObject().put("lat", -36.85).put("lng", 174.76))
+                    .put(JSONObject().put("lat", -36.86).put("lng", 174.77)))
+            }))
+            put("deliverHistories", JSONArray().put(JSONObject()))
+            put("walkHistories", JSONArray().put(JSONObject()).put(JSONObject()))
+        }
+
+        val decoded = LibraryBackupCodec.decode(payload.toString().toByteArray(StandardCharsets.UTF_8))
+
+        assertEquals(LibraryBackupSource.MOCPOGO, decoded.source)
+        assertEquals(1, decoded.points.size)
+        assertEquals(1, decoded.routes.size)
+        assertEquals(3, decoded.ignoredHistoryCount)
+    }
+
+    @Test
+    fun unknownBackupIsRejected() {
+        assertThrows(IllegalStateException::class.java) {
+            LibraryBackupCodec.decode("{\"version\":1}".toByteArray())
+        }
+    }
+}

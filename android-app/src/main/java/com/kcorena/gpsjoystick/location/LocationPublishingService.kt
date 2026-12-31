@@ -1,0 +1,185 @@
+package com.kcorena.gpsjoystick.location
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Intent
+import android.os.IBinder
+import android.os.Handler
+import android.os.Looper
+import com.kcorena.gpsjoystick.MainActivity
+import com.kcorena.gpsjoystick.NorthstarApplication
+import com.kcorena.gpsjoystick.R
+import com.kcorena.gpsjoystick.ui.JoystickOverlayController
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+
+class LocationPublishingService : Service() {
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private lateinit var app: NorthstarApplication
+    private lateinit var daemon: RootDaemonClient
+    private var synchronizationJob: Job? = null
+    private var explicitStop = false
+    private var retainErrorOnDestroy = false
+    private lateinit var overlay: JoystickOverlayController
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    override fun onCreate() {
+        super.onCreate()
+        app = application as NorthstarApplication
+        app.updatePublishingServiceRunning(true)
+        daemon = app.daemonClient
+        overlay = JoystickOverlayController(this, app)
+        createNotificationChannel()
+        startForeground(NOTIFICATION_ID, buildNotification())
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_SHOW_OVERLAY -> overlay.show()
+            ACTION_HIDE_OVERLAY -> overlay.hide()
+        }
+        if (intent?.action == ACTION_STOP) {
+            requestExplicitStop()
+            return START_NOT_STICKY
+        }
+        if (synchronizationJob?.isActive != true) startSynchronization()
+        return START_STICKY
+    }
+
+    override fun onDestroy() {
+        overlay.hide()
+        if (!explicitStop) daemon.disconnect()
+        if (!retainErrorOnDestroy && !explicitStop) {
+            app.updateDeliveryStatus(DeliveryStatus.Inactive)
+        }
+        serviceScope.cancel()
+        app.updatePublishingServiceRunning(false)
+        super.onDestroy()
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    private fun startSynchronization() {
+        app.controller.setExternalAuthority(true)
+        synchronizationJob = serviceScope.launch {
+            try {
+                daemon.start(app.controller.state.value)
+                app.updateDeliveryStatus(DeliveryStatus.Publishing)
+
+                launch {
+                    app.controller.state
+                        .map {
+                            ControlValues(
+                                enabled = it.simulationEnabled,
+                                running = it.running,
+                                bearing = it.bearingDegrees,
+                                speed = it.configuredSpeedMetersPerSecond,
+                            )
+                        }
+                        .distinctUntilChanged()
+                        .collect { daemon.updateControls(app.controller.state.value) }
+                }
+                launch {
+                    app.controller.state.collect { state ->
+                        mainHandler.post {
+                            overlay.updateState(state.bearingDegrees, state.running)
+                        }
+                    }
+                }
+
+                while (isActive) {
+                    daemon.storage.readError()?.let { throw RootCommandException(it) }
+                    daemon.readSnapshot()?.let { snapshot ->
+                        app.controller.applyAuthoritativeState(
+                            authoritative = snapshot.toLocationState(),
+                            includeControls = snapshot.appliedControlGeneration >= daemon.latestControlGeneration,
+                        )
+                    }
+                    delay(200L)
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                daemon.disconnect()
+                retainErrorOnDestroy = true
+                app.controller.setSimulationEnabled(false)
+                app.controller.setExternalAuthority(false)
+                try {
+                    daemon.recordFailedStart(app.controller.state.value)
+                } catch (_: Exception) {
+                    // Preserve the original startup or synchronization error.
+                }
+                app.updateDeliveryStatus(
+                    DeliveryStatus.Error(error.message ?: "root 守护进程失败"),
+                )
+                stopSelf()
+            }
+        }
+    }
+
+    private fun requestExplicitStop() {
+        if (explicitStop) return
+        explicitStop = true
+        app.controller.setSimulationEnabled(false)
+        serviceScope.launch {
+            daemon.stop()
+            daemon.readSnapshot()?.let {
+                app.controller.applyAuthoritativeState(it.toLocationState(), includeControls = true)
+            }
+            app.controller.setExternalAuthority(false)
+            app.updateDeliveryStatus(DeliveryStatus.Inactive)
+            stopSelf()
+        }
+    }
+
+    private fun createNotificationChannel() {
+        val channel = NotificationChannel(
+            CHANNEL_ID,
+            "虚拟定位运行状态",
+            NotificationManager.IMPORTANCE_LOW,
+        )
+        getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+    }
+
+    private fun buildNotification() = android.app.Notification.Builder(this, CHANNEL_ID)
+        .setSmallIcon(R.drawable.ic_stat_northstar)
+        .setContentTitle("Northstar root 守护进程正在运行")
+        .setContentText("关闭 App 后仍会保持当前行走或暂停状态")
+        .setOngoing(true)
+        .setContentIntent(
+            PendingIntent.getActivity(
+                this,
+                0,
+                Intent(this, MainActivity::class.java),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            ),
+        )
+        .build()
+
+    private data class ControlValues(
+        val enabled: Boolean,
+        val running: Boolean,
+        val bearing: Double,
+        val speed: Double,
+    )
+
+    companion object {
+        const val ACTION_START = "com.kcorena.gpsjoystick.action.START_PUBLISHING"
+        const val ACTION_STOP = "com.kcorena.gpsjoystick.action.STOP_PUBLISHING"
+        const val ACTION_SHOW_OVERLAY = "com.kcorena.gpsjoystick.action.SHOW_OVERLAY"
+        const val ACTION_HIDE_OVERLAY = "com.kcorena.gpsjoystick.action.HIDE_OVERLAY"
+        private const val CHANNEL_ID = "virtual_location"
+        private const val NOTIFICATION_ID = 1001
+    }
+}

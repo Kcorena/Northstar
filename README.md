@@ -1,0 +1,47 @@
+<img src="docs/northstar.svg" alt="" width="88" align="right">
+
+# Northstar
+
+**简体中文** · [English](README.en.md) · [下载 APK](https://github.com/Kcorena/Northstar/releases/latest)
+
+Northstar 是一款用于 Android 真机测试的虚拟定位工具。你可以在地图上选点、按指定速度走完一条路线，也可以切换到待测应用，用悬浮摇杆随时调整方向。
+
+**需要 Root 和 64 位 ARM 设备。** 主要测试环境为 Android 16。应用界面为简体中文。
+
+## 第一次使用
+
+从 [Releases](https://github.com/Kcorena/Northstar/releases) 下载签名 APK。打开应用时，Northstar 会尝试在上次保存的位置启动虚拟定位，初始状态为暂停。请在专用测试设备上使用，定位变化可能影响其他应用。
+
+1. 在地图上选点，或在搜索框输入地址、`纬度, 经度`。点「传送」将位置移到起点。
+2. 选择终点，点「两点」直线前往。要经过多个地点，点「多点」，依次设置途经点，再点「开始」。路线按点的顺序连线，不会自动沿道路规划。
+3. 想手动控制时，点「开启摇杆」，按提示允许在其他应用上层显示。外圈调整方向，松手后保持航向。点中心切换移动和暂停。速度在主界面调节，范围为 0.5–5.0 m/s，步长 0.5 m/s。
+4. 测试结束后点 **「停止虚拟定位」**，让系统恢复正常定位。暂停会继续保持虚拟坐标，关闭摇杆只会隐藏控件。
+
+地点和路线都可以点星标保存。在「收藏」中可以重命名、删除，或用 `.northstar_bak` 备份和迁移。备份包含明文坐标，请妥善保管。
+
+## 安装与数据
+
+- 软件包名为 `com.kcorena.gpsjoystick`。公开版有独立签名。若已有同包名的本地测试版，请先导出收藏，签名不同的 APK 无法直接覆盖。
+- 打开地图需要网络。地图由 [MapLibre](https://maplibre.org/) 渲染，底图来自 [OpenFreeMap](https://openfreemap.org/)，地图数据 © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)。文字地址查询会提交到 [Nominatim](https://nominatim.openstreetmap.org/)，坐标输入在本机解析。
+- 读取真实位置需要位置权限。Root 用于启动定位进程，悬浮窗权限仅用于显示摇杆。不同系统对定位服务的限制有所不同。
+
+## 后续计划
+
+优先解决长路线的编辑和复用。以下功能仍在规划中，顺序可能随测试结果调整。
+
+- **路线编辑**　拖动途经点、调整顺序、撤销上一步，出发前预览总距离和预计用时。
+- **GPX 导入与导出**　在电脑和手机之间交换测试路线。
+- **定位诊断**　在界面上显示最近一次成功更新的时间，以及 Root 授权和定位服务状态。
+- **英文界面**　从地图、摇杆和收藏页开始补齐英文文案。
+
+## 从源码构建
+
+使用 JDK 21 和 Android SDK 37。配置 `ANDROID_HOME`，或在本地 `local.properties` 中指定 `sdk.dir`。
+
+```sh
+./gradlew :android-app:testDebugUnitTest :android-app:assembleDebug
+```
+
+Windows 下使用 `.\gradlew.bat`。调试包位于 `android-app/build/outputs/apk/debug/android-app-debug.apk`。发布签名不随源码分发。
+
+[版本记录](https://github.com/Kcorena/Northstar/releases) · [反馈问题](https://github.com/Kcorena/Northstar/issues)

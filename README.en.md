@@ -1,0 +1,47 @@
+<img src="docs/northstar.svg" alt="" width="88" align="right">
+
+# Northstar
+
+[简体中文](README.md) · **English** · [Download APK](https://github.com/Kcorena/Northstar/releases/latest)
+
+Northstar simulates location on an Android test device. Pick a point on the map, follow a route at a set speed, or switch to the app you're testing and steer with a floating joystick.
+
+**Requires root and a 64-bit ARM device.** Android 16 is the primary test platform. The app currently uses Simplified Chinese.
+
+## First run
+
+Download the signed APK from [Releases](https://github.com/Kcorena/Northstar/releases). On launch, Northstar tries to start a paused session at the last saved position. Use a dedicated test device, as other apps may receive the simulated location.
+
+1. Pick a point on the map or search for an address or `latitude, longitude`. Tap **传送** to set the starting position.
+2. Select a destination and tap **两点** to travel in a straight line. For a longer route, choose **多点**, add waypoints in order, then tap **开始**. Segments connect the points directly, without road routing.
+3. Tap **开启摇杆** and allow the overlay to steer from another app. The outer ring sets the bearing, which stays fixed when you lift your finger. Tap the center to pause or resume. Set the speed on the main screen from 0.5 to 5.0 m/s in 0.5 m/s steps.
+4. Tap **停止虚拟定位** to restore normal location updates. Pausing keeps the simulated position active. Closing the joystick only hides the overlay.
+
+Tap the star to save a place or route. Open **收藏** to rename or delete entries, or to import and export a `.northstar_bak` file. Backups contain coordinates in plain text.
+
+## Installation and data
+
+- The package ID is `com.kcorena.gpsjoystick`. Public releases have a dedicated signing key. If a local test build uses the same package ID, export your library first. Android cannot install an update signed with a different key.
+- The map needs an internet connection. [MapLibre](https://maplibre.org/) renders tiles from [OpenFreeMap](https://openfreemap.org/), with data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). Address searches go to [Nominatim](https://nominatim.openstreetmap.org/). Coordinates are parsed locally.
+- Northstar uses location permission to read the actual position, root to run the location service, and overlay permission for the floating joystick. Support varies across Android builds.
+
+## Roadmap
+
+Editing and reusing longer routes comes first. These plans may change as we test on more devices.
+
+- **Route editing** — Drag waypoints, reorder stops, undo changes, and preview distance and travel time.
+- **GPX import and export** — Move test routes between desktop tools and the phone.
+- **Location diagnostics** — Show the last successful location update, root access and service status.
+- **English UI** — Start with the map, joystick and saved routes.
+
+## Build from source
+
+Install JDK 21 and Android SDK 37. Set `ANDROID_HOME` or specify `sdk.dir` in a local `local.properties` file.
+
+```sh
+./gradlew :android-app:testDebugUnitTest :android-app:assembleDebug
+```
+
+On Windows, use `.\gradlew.bat`. The debug APK is written to `android-app/build/outputs/apk/debug/android-app-debug.apk`. The release signing key stays outside the repository.
+
+[Release notes](https://github.com/Kcorena/Northstar/releases) · [Report an issue](https://github.com/Kcorena/Northstar/issues)

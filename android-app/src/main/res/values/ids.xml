@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="virtual_joystick" type="id" />
+    <item name="joystick_drag_handle" type="id" />
+    <item name="overlay_return_to_app" type="id" />
+</resources>
