@@ -20,9 +20,9 @@ Download the signed APK from [Releases](https://github.com/Kcorena/Northstar/rel
 
 Drag the six-dot handle above the joystick to move it. Tap the adjacent arrow to return to the map. The crosshair centers the view. The curved arrow asks for confirmation before restarting the session at your real location.
 
-The pin marks a search result or a tapped point. The dot marks the current simulated location. Dismiss the panel to keep the pin, or tap the crosshair to clear it. With system haptics enabled, the dial has 48 tactile steps. The speed slider and joystick buttons also respond to touch.
+The map follows your position while walking and recenters when you steer. The fading cone and chevron indicate heading on a north-up map. Tapping a point or choosing a search result jumps to its compass pin. Explore freely during previews and route planning. Close the preview to resume following a walk. Tap the crosshair to clear the pin. The ring provides feedback on press and release only. Speed changes retain their tactile steps.
 
-Tap the star to save a place or route. Open **我的收藏** from the bookmark beside search. Filter by name, sort by name or saved order in either direction, and tap a place to preview it. Use the top-right menu for backups. The public build accepts `.northstar_bak` and compatible plain JSON favorites. It skips duplicates and history. Exported files contain coordinates in plain text.
+Tap the star to save a place or route. Open **我的收藏** from the bookmark beside search. Filter by name, sort by name or saved order in either direction, and tap a place to preview it. Use the down arrow at the top right to import and the up arrow to export. The public build accepts `.northstar_bak` and compatible plain JSON favorites. It skips duplicates and history. Exported files contain coordinates in plain text.
 
 ## Installation and data
 

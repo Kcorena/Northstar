@@ -59,14 +59,15 @@ internal fun LibraryPage(
     }
     var showRoutes by rememberSaveable { mutableStateOf(false) }
     var search by rememberSaveable { mutableStateOf("") }
-    var actions by remember { mutableStateOf(false) }
     var sorting by remember { mutableStateOf(false) }
-    val listState = rememberLazyListState()
+    // A new sort starts at its first row in the same frame. Reusing the old state
+    // anchors its first visible key, then jumps once more when scrolling to zero.
+    val listState = key(order, search, showRoutes) { rememberLazyListState() }
     val places = remember(points, order, search) { libraryItems(points, order, search) { it.name } }
     val walks = remember(routes, order, search) { libraryItems(routes, order, search) { it.name } }
     val count = if (showRoutes) routes.size else points.size
     var previousCount by remember { mutableIntStateOf(count) }
-    LaunchedEffect(count, order, search, showRoutes) {
+    LaunchedEffect(count) {
         if (count >= previousCount) listState.scrollToItem(0)
         previousCount = count
     }
@@ -76,13 +77,8 @@ internal fun LibraryPage(
             Row(Modifier.fillMaxWidth().heightIn(min = 60.dp), verticalAlignment = Alignment.CenterVertically) {
                 ToolIcon(R.drawable.ic_back, "返回地图", onClose)
                 Text("我的收藏", Modifier.weight(1f), fontWeight = FontWeight.SemiBold, color = Ink, fontSize = 21.sp)
-                Box {
-                    ToolIcon(R.drawable.ic_more, "备份管理", { actions = true })
-                    DropdownMenu(actions, { actions = false }) {
-                        DropdownMenuItem({ Text("导入备份") }, { actions = false; onImport() })
-                        DropdownMenuItem({ Text("导出备份") }, { actions = false; onExport() })
-                    }
-                }
+                ToolIcon(R.drawable.ic_import, "导入备份", onImport)
+                ToolIcon(R.drawable.ic_export, "导出备份", onExport)
             }
             Row(Modifier.fillMaxWidth().background(Color(0xFFEAF2ED), RoundedCornerShape(16.dp))
                 .heightIn(min = 48.dp).padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {

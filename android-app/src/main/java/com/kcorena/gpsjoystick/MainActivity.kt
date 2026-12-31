@@ -77,6 +77,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.maplibre.android.camera.CameraPosition
+import org.maplibre.android.camera.CameraUpdateFactory
+import org.maplibre.android.style.layers.PropertyFactory.lineDasharray
+import com.kcorena.gpsjoystick.ui.HeadingView
+import com.kcorena.gpsjoystick.domain.CameraStep
+import com.kcorena.gpsjoystick.domain.cameraStep
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
@@ -104,7 +109,9 @@ class MainActivity : ComponentActivity() {
     private val viewModel: MainViewModel by viewModels()
     private lateinit var mapView: MapView
     private var map: MapLibreMap? = null
-    private var locationSource: GeoJsonSource? = null
+    private lateinit var heading: HeadingView
+    private var lastDisplay: LocationState? = null
+    private var tracking = false
     private var routeSource: GeoJsonSource? = null
     private var pendingMapPoint by mutableStateOf<GeoPoint?>(null)
     private var pinSource: GeoJsonSource? = null
@@ -123,8 +130,8 @@ class MainActivity : ComponentActivity() {
         val target = LatLng(point.latitude, point.longitude)
         val zoom = if (search) 15.5 else ready.cameraPosition.zoom
         val bottom = mapView.height * 0.25
-        ready.cameraPosition = CameraPosition.Builder().target(target).zoom(zoom)
-            .padding(doubleArrayOf(0.0, 0.0, 0.0, bottom)).build()
+        setTracking(false)
+        jumpTo(target, zoom, bottom)
     }
 
     private var multiPointDraft by mutableStateOf<List<GeoPoint>>(emptyList())
@@ -198,6 +205,9 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         viewModel.beginVirtualSession()
         mapView = MapView(this).also { it.onCreate(savedInstanceState) }
+        heading = HeadingView(this)
+        val side = (140 * resources.displayMetrics.density).toInt()
+        mapView.addView(heading, FrameLayout.LayoutParams(side, side, android.view.Gravity.CENTER))
         configureMap()
 
         val root = FrameLayout(this)
@@ -241,16 +251,21 @@ class MainActivity : ComponentActivity() {
                             } else previewPoint(result.point, search = true)
                             viewModel.clearSearchResults()
                         },
-                        onDismissPoint = { pendingMapPoint = null },
+                        onDismissPoint = {
+                            pendingMapPoint = null
+                            updateMapMarker(viewModel.state.value)
+                        },
                         onTeleport = { point ->
                             pin(null)
                             viewModel.selectPoint(point)
                             pendingMapPoint = null
+                            centerCurrent()
                         },
                         onStartDirectRoute = { point ->
                             pin(null)
-                            viewModel.startRoute(listOf(point))
                             pendingMapPoint = null
+                            viewModel.startRoute(listOf(point))
+                            centerCurrent()
                         },
                         onBeginMultiPoint = { point ->
                             pin(null)
@@ -261,8 +276,10 @@ class MainActivity : ComponentActivity() {
                         },
                         onSavePoint = viewModel::savePoint,
                         onMultiStart = {
-                            viewModel.startRoute(multiPointDraft.drop(1))
+                            val waypoints = multiPointDraft.drop(1)
                             multiPointDraft = emptyList()
+                            viewModel.startRoute(waypoints)
+                            centerCurrent()
                         },
                         onMultiSave = viewModel::saveRoute,
                         onMultiUndo = {
@@ -289,7 +306,7 @@ class MainActivity : ComponentActivity() {
                             pendingMapPoint = null
                             multiPointDraft = emptyList()
                             viewModel.useSavedRoute(saved)
-                            saved.points.firstOrNull()?.let(::moveMapCamera)
+                            centerCurrent()
                         },
                         onRenamePoint = viewModel::renamePoint,
                         onRenameRoute = viewModel::renameRoute,
@@ -304,7 +321,7 @@ class MainActivity : ComponentActivity() {
                             exportBackupLauncher.launch("gps-joystick-${LocalDate.now()}.northstar_bak")
                         },
                         restoreStatus = restoreStatus,
-                        onFocusCurrent = { pendingMapPoint = null; pin(null); moveMapCamera(viewModel.state.value.point) },
+                        onFocusCurrent = { pendingMapPoint = null; pin(null); centerCurrent() },
                         onRestoreRealLocation = ::requestRestoreRealLocation,
                         onToggleOverlay = ::toggleOverlay,
                         onDismissRouteAction = { pendingRouteAction = null },
@@ -325,7 +342,7 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch {
-                    viewModel.markerState.collect(::updateMapMarker)
+                    viewModel.state.collect(::updateMapMarker)
                 }
                 launch {
                     viewModel.activeRoute.collect(::updateRouteOverlay)
@@ -395,6 +412,9 @@ class MainActivity : ComponentActivity() {
             map = readyMap
             readyMap.uiSettings.isRotateGesturesEnabled = false
             readyMap.uiSettings.isTiltGesturesEnabled = false
+            readyMap.addOnCameraMoveListener { positionHeading() }
+            readyMap.addOnCameraIdleListener { positionHeading() }
+            mapView.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> positionHeading() }
             readyMap.addOnMapClickListener { coordinate ->
                 val point = GeoPoint(coordinate.latitude, coordinate.longitude)
                 if (multiPointDraft.isNotEmpty()) {
@@ -421,7 +441,6 @@ class MainActivity : ComponentActivity() {
                 for ((id, color) in mapOf("water" to "#AED9DB", "park" to "#D1E8D5", "landcover_wood" to "#BFDDC6")) {
                     (style.getLayer(id) as? FillLayer)?.setProperties(fillColor(color))
                 }
-                locationSource = GeoJsonSource(LocationSourceId).also(style::addSource)
                 routeSource = GeoJsonSource(RouteSourceId).also(style::addSource)
                 style.addLayer(
                     LineLayer(RouteHitLayerId, RouteSourceId).withProperties(
@@ -437,7 +456,13 @@ class MainActivity : ComponentActivity() {
                 )
                 style.addLayer(
                     LineLayer(RouteLayerId, RouteSourceId).withProperties(
-                        lineColor("#087960"), lineWidth(4.5f), lineJoin("round"), lineCap("round"),
+                        lineColor("#066553"), lineWidth(5f), lineJoin("round"), lineCap("round"),
+                    ),
+                )
+                style.addLayer(
+                    LineLayer("route-ticks", RouteSourceId).withProperties(
+                        lineColor("#C7F7E4"), lineWidth(1.8f), lineOpacity(.95f),
+                        lineDasharray(arrayOf(2f, 6f)), lineJoin("round"), lineCap("round"),
                     ),
                 )
                 style.addLayer(
@@ -448,54 +473,82 @@ class MainActivity : ComponentActivity() {
                         circleStrokeWidth(2f),
                     ),
                 )
+                style.addImage("route-flag", selectionPin(resources, destination = true))
                 style.addLayer(
-                    CircleLayer("route-destination", RouteSourceId)
+                    SymbolLayer("route-destination", RouteSourceId)
                         .withFilter(Expression.has("destination"))
                         .withProperties(
-                            circleRadius(7f), circleColor("#103D33".toColorInt()),
-                            circleStrokeColor("#FAFFFC".toColorInt()), circleStrokeWidth(3f),
+                            iconImage("route-flag"), iconAnchor("bottom"),
+                            iconAllowOverlap(true), iconIgnorePlacement(true),
                         ),
                 )
                 updateRouteOverlay(viewModel.activeRoute.value)
-                style.addLayer(
-                    CircleLayer("position-halo", LocationSourceId).withProperties(
-                        circleRadius(21f),
-                        circleColor("#08785F".toColorInt()),
-                        org.maplibre.android.style.layers.PropertyFactory.circleOpacity(.16f),
-                    ),
-                )
-                style.addLayer(
-                    CircleLayer(LocationLayerId, LocationSourceId).withProperties(
-                        circleRadius(8f),
-                        circleColor("#08785F".toColorInt()),
-                        circleStrokeColor("#FFFFFF".toColorInt()),
-                        circleStrokeWidth(3f),
-                    ),
-                )
                 pinSource = GeoJsonSource("selection-source").also(style::addSource)
                 style.addImage("selected-pin", selectionPin(resources))
                 style.addLayer(SymbolLayer("selection", "selection-source").withProperties(
                     iconImage("selected-pin"), iconAnchor("bottom"), iconAllowOverlap(true), iconIgnorePlacement(true),
                 ))
                 pin(pinnedPoint)
-                updateMapMarker(viewModel.state.value, moveCamera = pinnedPoint == null)
+                updateMapMarker(viewModel.state.value)
                 pendingMapPoint?.let { previewPoint(it, search = true) }
             }
         }
     }
 
-    private fun updateMapMarker(state: LocationState, moveCamera: Boolean = false) {
-        val readyMap = map ?: return
-        val coordinate = LatLng(state.point.latitude, state.point.longitude)
-        locationSource?.setGeoJson(Point.fromLngLat(state.point.longitude, state.point.latitude))
-        if (moveCamera) {
-            readyMap.cameraPosition = CameraPosition.Builder()
-                .target(coordinate)
-                .zoom(16.0)
-                .bearing(0.0)
-                .tilt(0.0)
-                .build()
+    private fun setTracking(enabled: Boolean) {
+        val ready = map ?: return
+        if (tracking == enabled) return
+        tracking = enabled
+        ready.uiSettings.isScrollGesturesEnabled = !enabled
+        ready.uiSettings.focalPoint = if (enabled) android.graphics.PointF(mapView.width / 2f, mapView.height / 2f) else null
+    }
+
+    private fun positionHeading() {
+        val ready = map ?: return
+        if (tracking) {
+            heading.translationX = 0f
+            heading.translationY = 0f
+        } else {
+            val point = viewModel.state.value.point
+            val screen = ready.projection.toScreenLocation(LatLng(point.latitude, point.longitude))
+            heading.translationX = screen.x - mapView.width / 2f
+            heading.translationY = screen.y - mapView.height / 2f
         }
+    }
+
+    private fun updateMapMarker(state: LocationState) {
+        val ready = map ?: return
+        if (pinSource == null) return
+        val step = cameraStep(lastDisplay, state, pendingMapPoint != null || multiPointDraft.isNotEmpty(), tracking)
+        heading.visibility = android.view.View.VISIBLE
+        heading.rotation = state.bearingDegrees.toFloat()
+        when (step) {
+            CameraStep.BROWSE -> setTracking(false)
+            CameraStep.CENTER -> centerCurrent()
+            CameraStep.TRACK -> {
+                val target = LatLng(state.point.latitude, state.point.longitude)
+                ready.easeCamera(CameraUpdateFactory.newLatLng(target), 200, false)
+            }
+            CameraStep.HOLD -> Unit
+        }
+        lastDisplay = state
+        positionHeading()
+    }
+
+    private fun centerCurrent() {
+        val state = viewModel.state.value
+        val ready = map ?: return
+        setTracking(state.running && pendingMapPoint == null && multiPointDraft.isEmpty())
+        val zoom = if (lastDisplay == null) 16.0 else ready.cameraPosition.zoom
+        jumpTo(LatLng(state.point.latitude, state.point.longitude), zoom)
+    }
+
+    private fun jumpTo(target: LatLng, zoom: Double, bottom: Double = 0.0) {
+        val ready = map ?: return
+        val position = CameraPosition.Builder().target(target).zoom(zoom)
+            .padding(doubleArrayOf(0.0, 0.0, 0.0, bottom)).bearing(0.0).tilt(0.0).build()
+        ready.moveCamera(CameraUpdateFactory.newCameraPosition(position))
+        positionHeading()
     }
 
     private fun updateRouteOverlay(points: List<GeoPoint>) {
@@ -515,13 +568,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun moveMapCamera(point: GeoPoint) {
-        map?.cameraPosition = CameraPosition.Builder()
-            .target(LatLng(point.latitude, point.longitude))
-            .padding(doubleArrayOf(0.0, 0.0, 0.0, 0.0))
-            .zoom(15.5)
-            .bearing(0.0)
-            .tilt(0.0)
-            .build()
+        setTracking(false)
+        jumpTo(LatLng(point.latitude, point.longitude), 15.5)
     }
 
     override fun onStart() {
@@ -561,8 +609,6 @@ class MainActivity : ComponentActivity() {
 
     private companion object {
         const val MapStyleUrl = "https://tiles.openfreemap.org/styles/positron"
-        const val LocationSourceId = "northstar-location-source"
-        const val LocationLayerId = "northstar-location-layer"
         const val RouteSourceId = "northstar-route-source"
         const val RouteLayerId = "northstar-route-layer"
         const val RoutePointLayerId = "northstar-route-point-layer"
@@ -633,16 +679,12 @@ private fun NorthstarScreen(
 ) {
     var favoriteDraft by remember { mutableStateOf<FavoriteDraft?>(null) }
     Scaffold(containerColor = Color.Transparent) { padding ->
+        AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding),
         ) {
-            AndroidView(
-                factory = { mapView },
-                modifier = Modifier.fillMaxSize(),
-            )
-
             PlaceSearch(
                 onClear = onClear,
                 onLibrary = onOpenLibrary,

@@ -19,20 +19,16 @@ import com.kcorena.gpsjoystick.location.DeliveryStatus
 import com.kcorena.gpsjoystick.location.DaemonSnapshot
 import com.kcorena.gpsjoystick.domain.CoordinateParser
 import com.kcorena.gpsjoystick.domain.GeoPoint
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
@@ -56,18 +52,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val mapFocusRequests = mutableMapFocusRequests.asSharedFlow()
     private var searchJob: Job? = null
     private var restoreJob: Job? = null
-
-    // Only the MapLibre marker is sampled. The controls observe state directly.
-    val markerState = flow {
-        while (currentCoroutineContext().isActive) {
-            emit(state.value)
-            delay(1_000L)
-        }
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.Eagerly,
-        initialValue = state.value,
-    )
 
     fun setSimulationEnabled(enabled: Boolean) {
         val intent = Intent(app, LocationPublishingService::class.java).apply {

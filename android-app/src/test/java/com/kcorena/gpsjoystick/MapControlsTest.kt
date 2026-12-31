@@ -4,6 +4,8 @@ import com.kcorena.gpsjoystick.data.PlaceSearchResult
 import com.kcorena.gpsjoystick.data.localMatches
 import com.kcorena.gpsjoystick.data.looksLikeCoordinate
 import com.kcorena.gpsjoystick.domain.GeoPoint
+import com.kcorena.gpsjoystick.domain.CameraStep
+import com.kcorena.gpsjoystick.domain.cameraStep
 import com.kcorena.gpsjoystick.domain.LocationController
 import com.kcorena.gpsjoystick.domain.LocationState
 import com.kcorena.gpsjoystick.ui.routeDistance
@@ -15,10 +17,17 @@ import org.junit.Test
 
 class MapControlsTest {
     @Test
-    fun dialHasFortyEightTicksAndWrapsAtNorth() {
-        assertEquals(0, com.kcorena.gpsjoystick.domain.JoystickMath.dialTick(359.9))
-        assertEquals(12, com.kcorena.gpsjoystick.domain.JoystickMath.dialTick(90.0))
-        assertEquals(48, (0..359).map { com.kcorena.gpsjoystick.domain.JoystickMath.dialTick(it.toDouble()) }.distinct().size)
+    fun walkAndSteeringTrackWithoutStealingPointPreviews() {
+        val stopped = LocationState(GeoPoint(0.0, 0.0))
+        val walking = stopped.copy(running = true)
+        val moved = walking.copy(point = GeoPoint(0.0, 0.001))
+        assertEquals(CameraStep.CENTER, cameraStep(stopped, walking, false, false))
+        assertEquals(CameraStep.TRACK, cameraStep(walking, moved, false, true))
+        assertEquals(CameraStep.HOLD, cameraStep(moved, moved, false, true))
+        assertEquals(CameraStep.BROWSE, cameraStep(walking, moved, true, true))
+        assertEquals(CameraStep.CENTER, cameraStep(moved, moved, false, false))
+        assertEquals(CameraStep.CENTER, cameraStep(stopped, stopped.withBearing(90.0), false, false))
+        assertEquals(CameraStep.BROWSE, cameraStep(stopped, stopped, false, false))
     }
 
     @Test

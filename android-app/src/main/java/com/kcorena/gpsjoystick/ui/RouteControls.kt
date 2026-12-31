@@ -1,6 +1,10 @@
 package com.kcorena.gpsjoystick.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -35,14 +39,53 @@ internal fun RouteGlyph(multi: Boolean) {
     Canvas(Modifier.size(26.dp, 20.dp)) {
         val a = Offset(4.dp.toPx(), size.height - 4.dp.toPx())
         val b = Offset(size.width - 4.dp.toPx(), 4.dp.toPx())
-        val nodes = if (multi) listOf(a, Offset(a.x, b.y), Offset(b.x, a.y), b) else listOf(a, b)
+        val nodes = if (multi) listOf(a, Offset(size.width * .38f, b.y), Offset(size.width * .62f, a.y), b) else listOf(a, b)
         nodes.zipWithNext().forEach { (from, to) ->
             drawLine(Pine, from, to, 1.8.dp.toPx(), StrokeCap.Round)
         }
         nodes.forEach {
-            drawCircle(Pine, 3.5.dp.toPx(), it)
-            if (it != b) drawCircle(Color.White, 1.8.dp.toPx(), it)
+            drawCircle(Pine, 3.dp.toPx(), it)
+            if (it != b) drawCircle(Color.White, 1.6.dp.toPx(), it)
         }
+    }
+}
+
+@Composable
+private fun DialBadge(multi: Boolean? = null) {
+    Box(Modifier.size(46.dp), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.matchParentSize()) {
+            drawCircle(Brush.verticalGradient(listOf(Color.White, Color(0xFFE4F2EC))))
+            drawCircle(Color(0xFFCEE4D9), style = Stroke(.8.dp.toPx()))
+            repeat(24) { index ->
+                rotate(index * 15f) {
+                    val major = index % 6 == 0
+                    drawLine(if (major) Pine else Color(0xFFA1BEAF),
+                        Offset(center.x, 3.dp.toPx()), Offset(center.x, (if (major) 6 else 4).dp.toPx()),
+                        (if (major) 1.5f else 1f).dp.toPx(), StrokeCap.Round)
+                }
+            }
+            if (multi == null) {
+                drawCircle(Pine, 13.dp.toPx())
+                rotate(35f) {
+                    val tip = androidx.compose.ui.graphics.Path().apply {
+                        moveTo(center.x, center.y - 9.dp.toPx())
+                        lineTo(center.x + 4.dp.toPx(), center.y + 6.dp.toPx())
+                        lineTo(center.x, center.y + 3.dp.toPx())
+                        lineTo(center.x - 4.dp.toPx(), center.y + 6.dp.toPx())
+                        close()
+                    }
+                    drawPath(tip, Color.White)
+                }
+            }
+        }
+        if (multi != null) RouteGlyph(multi)
+    }
+}
+
+@Composable
+private fun PanelGrip() {
+    Box(Modifier.fillMaxWidth().padding(bottom = 10.dp), contentAlignment = Alignment.Center) {
+        Spacer(Modifier.size(34.dp, 4.dp).background(Color(0xFFB9CFC4), CircleShape))
     }
 }
 
@@ -50,7 +93,7 @@ internal fun RouteGlyph(multi: Boolean) {
 internal fun RouteSummary(points: List<GeoPoint>, onSave: () -> Unit, planning: Boolean = false) {
     val distance = remember(points) { routeDistance(points) }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        RouteGlyph(planning || points.size > 2)
+        DialBadge(planning || points.size > 2)
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(if (planning) "多点规划" else if (points.size == 2) "两点直达" else "多点路线", color = Ink, fontWeight = FontWeight.SemiBold)
@@ -78,22 +121,30 @@ internal fun PointActionPanel(
         modifier.widthIn(max = 510.dp).fillMaxWidth().heightIn(max = maxHeight),
         shape = RoundedCornerShape(28.dp), color = Mist, shadowElevation = 6.dp,
     ) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(18.dp)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 10.dp, bottom = 16.dp)) {
+            PanelGrip()
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("选中地点", Modifier.weight(1f), color = Ink, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+                DialBadge()
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("选中地点", color = Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                    Text("相距 ${routeDistance(listOf(currentPoint, point))}", color = Pine, fontSize = 13.sp)
+                }
                 ToolIcon(R.drawable.ic_star, "收藏地点", onFavorite)
                 ToolIcon(R.drawable.ic_close, "关闭", onDismiss)
             }
-            Text(String.format(Locale.US, "%.6f, %.6f", point.latitude, point.longitude), color = Muted, fontSize = 14.sp)
-            Text("距当前位置 ${routeDistance(listOf(currentPoint, point))}", color = Pine, fontSize = 14.sp)
-            Spacer(Modifier.height(18.dp))
+            Text(String.format(Locale.US, "%.6f°   %.6f°", point.latitude, point.longitude),
+                Modifier.padding(vertical = 12.dp), color = Muted, fontSize = 14.sp,
+                style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 listOf(false, true).forEach { multi ->
                     Surface(onClick = if (multi) onMulti else onDirect, modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(18.dp), color = Color(0xFFE6F2EB)) {
-                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(Modifier.heightIn(min = 54.dp).padding(horizontal = 8.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                             RouteGlyph(multi)
-                            Text(if (multi) "多点规划" else "两点直达", color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                            Spacer(Modifier.width(8.dp))
+                            Text(if (multi) "多点规划" else "两点直达", color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                         }
                     }
                 }
@@ -128,7 +179,8 @@ internal fun MultiPointBar(
     onCancel: () -> Unit, onUndo: () -> Unit, modifier: Modifier = Modifier,
 ) {
     Surface(modifier.widthIn(max = 530.dp).fillMaxWidth(), RoundedCornerShape(28.dp), Mist, shadowElevation = 6.dp) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(18.dp)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 10.dp, bottom = 16.dp)) {
+            PanelGrip()
             RouteSummary(points, onSave, planning = true)
             Text("轻点地图或搜索地点，继续添加途经点", Modifier.padding(vertical = 12.dp), color = Muted, fontSize = 13.sp)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
