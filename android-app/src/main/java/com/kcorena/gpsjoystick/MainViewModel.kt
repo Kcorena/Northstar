@@ -11,6 +11,7 @@ import kotlinx.coroutines.CancellationException
 import com.kcorena.gpsjoystick.data.PlaceSearchResult
 import com.kcorena.gpsjoystick.data.SavedLibraryRepository
 import com.kcorena.gpsjoystick.data.LibraryImportSummary
+import com.kcorena.gpsjoystick.data.DecodedLibraryBackup
 import com.kcorena.gpsjoystick.data.SavedRoute
 import com.kcorena.gpsjoystick.location.LocationPublishingService
 import com.kcorena.gpsjoystick.location.RealLocationReader
@@ -192,7 +193,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun renameRoute(id: String, name: String) = library.renameRoute(id, name)
     fun deletePoint(id: String) = library.deletePoint(id)
     fun deleteRoute(id: String) = library.deleteRoute(id)
-    fun importLibraryBackup(bytes: ByteArray): LibraryImportSummary = library.importBackup(bytes)
+    private val pendingImport = MutableStateFlow<DecodedLibraryBackup?>(null)
+    val importPreview = pendingImport.asStateFlow()
+
+    fun previewImport(decoded: DecodedLibraryBackup?) {
+        pendingImport.value = decoded
+    }
+
+    fun importLibraryBackup(decoded: DecodedLibraryBackup): LibraryImportSummary = library.importBackup(decoded)
     fun exportLibraryBackup(format: com.kcorena.gpsjoystick.data.ExportFormat): ByteArray = library.exportBackup(format)
 
     fun useSavedRoute(saved: SavedRoute) {

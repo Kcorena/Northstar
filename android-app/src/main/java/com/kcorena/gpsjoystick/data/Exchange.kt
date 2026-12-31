@@ -75,6 +75,8 @@ internal object Exchange {
         private val whitespace = Regex("""\s+""")
         private var title = ""
         private var root = ""
+        private var hasRoutes = false
+        private var hasTracks = false
         private var segment = 0
         private var coords = mutableListOf<GeoPoint>()
 
@@ -94,6 +96,8 @@ internal object Exchange {
                     title = ""
                     coords = mutableListOf()
                     segment = 0
+                    if (local == "rte") hasRoutes = true
+                    if (local == "trk") hasTracks = true
                 }
                 if (local == "trkseg" && path.getOrNull(path.lastIndex - 1) == "trk") {
                     segment++
@@ -149,7 +153,13 @@ internal object Exchange {
 
         fun result(): DecodedLibraryBackup {
             require(places.isNotEmpty() || walks.isNotEmpty()) { "没有找到可导入的地点、路线或轨迹" }
-            val source = if (root == "gpx") LibraryBackupSource.GPX else LibraryBackupSource.KML
+            val source = when {
+                root == "kml" -> LibraryBackupSource.KML
+                hasRoutes && hasTracks -> LibraryBackupSource.GPX_MIXED
+                hasTracks -> LibraryBackupSource.GPX_TRACK
+                hasRoutes -> LibraryBackupSource.GPX_ROUTE
+                else -> LibraryBackupSource.GPX
+            }
             return DecodedLibraryBackup(source, places, walks, 0)
         }
     }

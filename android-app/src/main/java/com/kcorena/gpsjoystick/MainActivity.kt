@@ -49,6 +49,8 @@ import com.kcorena.gpsjoystick.domain.GeoPoint
 import com.kcorena.gpsjoystick.domain.LocationState
 import com.kcorena.gpsjoystick.data.PlaceSearchResult
 import com.kcorena.gpsjoystick.data.LibraryImportSummary
+import com.kcorena.gpsjoystick.data.LibraryBackupCodec
+import com.kcorena.gpsjoystick.data.DecodedLibraryBackup
 import com.kcorena.gpsjoystick.data.ExportFormat
 import com.kcorena.gpsjoystick.data.SavedPoint
 import com.kcorena.gpsjoystick.data.SavedRoute
@@ -172,10 +174,21 @@ class MainActivity : ComponentActivity() {
                         out.toByteArray()
                     }
                         ?: error("无法读取所选文件")
-                    viewModel.importLibraryBackup(bytes)
+                    LibraryBackupCodec.decode(bytes)
                 }
             }
-            val message = result.fold(
+            result.onSuccess(viewModel::previewImport).onFailure {
+                Toast.makeText(this@MainActivity, "读取失败：${it.message ?: "文件无效"}", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private fun confirmImport(decoded: DecodedLibraryBackup) {
+        viewModel.previewImport(null)
+        lifecycleScope.launch {
+            val message = runCatching {
+                withContext(Dispatchers.IO) { viewModel.importLibraryBackup(decoded) }
+            }.fold(
                 onSuccess = { it.displayMessage() },
                 onFailure = { "导入失败：${it.message ?: "文件无效"}" },
             )
@@ -322,9 +335,8 @@ class MainActivity : ComponentActivity() {
                         onDeletePoint = viewModel::deletePoint,
                         onDeleteRoute = viewModel::deleteRoute,
                         onImportBackup = {
-                            importBackupLauncher.launch(
-                                arrayOf("application/json", "application/octet-stream", "*/*"),
-                            )
+                            // Providers can label GPX and KML as XML, text or binary. Detect the format from the contents.
+                            importBackupLauncher.launch(arrayOf("*/*"))
                         },
                         onExportBackup = { format ->
                             exportLaunchers.getValue(format).launch("Northstar-${LocalDate.now()}.${format.extension}")
@@ -336,6 +348,17 @@ class MainActivity : ComponentActivity() {
                         onToggleOverlay = ::toggleOverlay,
                         onDismissRouteAction = { pendingRouteAction = null },
                     )
+                    val preview by viewModel.importPreview.collectAsStateWithLifecycle()
+                    preview?.let { file ->
+                        NorthstarDialog(
+                            R.drawable.ic_import, "导入收藏", { viewModel.previewImport(null) },
+                            "确认导入", { confirmImport(file) },
+                        ) {
+                            Text(file.source.label, color = Ink)
+                            Text("${file.points.size} 个地点 · ${file.routes.size} 条路线")
+                            Text("合并到当前收藏，自动跳过重复项。")
+                        }
+                    }
                 }
             }
         }

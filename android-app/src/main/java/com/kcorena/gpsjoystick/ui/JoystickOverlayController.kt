@@ -139,7 +139,7 @@ class JoystickOverlayController(
         }
         action(R.drawable.ic_close, "取消结束路线", 0xFFE5F1EA.toInt()) { dismissStopPrompt() }
         prompt.addView(View(context), dp(8), 1)
-        action(R.drawable.ic_confirm, "确认结束路线", 0xFF066553.toInt()) {
+        action(R.drawable.ic_confirm, "确认结束路线", 0xFFB13E30.toInt()) {
             if (stopPrompt === prompt && route === app.activeRoute.value) app.cancelRoute()
             dismissStopPrompt()
         }

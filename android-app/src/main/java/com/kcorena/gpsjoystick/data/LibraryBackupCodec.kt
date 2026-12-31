@@ -7,9 +7,14 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONException
 
-enum class LibraryBackupSource {
-    NORTHSTAR, GPX, KML,
-    MOCPOGO,
+enum class LibraryBackupSource(val label: String) {
+    NORTHSTAR("Northstar 备份"),
+    GPX("GPX 地点"),
+    GPX_ROUTE("GPX 路线"),
+    GPX_TRACK("GPX 轨迹"),
+    GPX_MIXED("GPX 路线和轨迹"),
+    KML("KML 地图"),
+    MOCPOGO("收藏备份"),
 }
 
 data class DecodedLibraryBackup(
@@ -74,7 +79,7 @@ object LibraryBackupCodec {
             outer.optString("appName").trim().let { it.isEmpty() || it.equals("MocPOGO", true) } &&
                 (outer.optJSONArray("deliverFavorites") != null || outer.optJSONArray("walkFavorites") != null) ->
                 decodeMocPogo(outer)
-            else -> error("未识别到收藏，请选择 .northstar_bak 或明文收藏 JSON")
+            else -> error("请选择 .northstar_bak、GPX、KML 或收藏 JSON")
         }
     }
 

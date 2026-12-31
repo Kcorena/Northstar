@@ -13,10 +13,30 @@ class ExchangeTest {
         for (format in ExportFormat.entries) {
             val bytes = Exchange.encode(format, listOf(p), listOf(walk))
             val result = LibraryBackupCodec.decode(bytes)
+            assertEquals(format.label, result.source.label)
             assertEquals(p.name, result.points.single().name)
             assertEquals(p.point, result.points.single().point)
             assertEquals(walk.name, result.routes.single().name)
             assertEquals(walk.points, result.routes.single().points)
+        }
+    }
+
+    @Test
+    fun readsMixedGpxAndWaypointOnlyFiles() {
+        val segment = """<trkseg><trkpt lat="1" lon="2"/><trkpt lat="3" lon="4"/></trkseg>"""
+        val route = """<rte><rtept lat="5" lon="6"/><rtept lat="7" lon="8"/></rte>"""
+        val xml = """<gpx>$route<trk>$segment</trk></gpx>"""
+        val mixed = LibraryBackupCodec.decode(xml.toByteArray())
+        assertEquals(LibraryBackupSource.GPX_MIXED, mixed.source)
+        assertEquals(2, mixed.routes.size)
+        for (format in ExportFormat.entries) {
+            val bytes = Exchange.encode(format, listOf(p), emptyList())
+            val places = LibraryBackupCodec.decode(bytes)
+            assertEquals(p.point, places.points.single().point)
+            assertTrue(places.routes.isEmpty())
+            val routes = LibraryBackupCodec.decode(Exchange.encode(format, emptyList(), listOf(walk)))
+            assertEquals(walk.points, routes.routes.single().points)
+            assertTrue(routes.points.isEmpty())
         }
     }
 
