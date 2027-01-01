@@ -20,6 +20,7 @@
 @rem ##########################################################################
 @rem
 @rem  gradlew startup script for Windows
+@rem  Northstar debug APK: gradlew.bat :android-app:assembleDebug
 @rem
 @rem ##########################################################################
 
