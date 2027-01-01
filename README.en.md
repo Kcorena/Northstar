@@ -4,9 +4,9 @@
 
 [![Latest release](https://img.shields.io/github/v/release/Kcorena/Northstar?label=APK&color=08785F)](https://github.com/Kcorena/Northstar/releases/latest) ![Android 9+](https://img.shields.io/badge/Android-9%2B-17564B) ![ARM64](https://img.shields.io/badge/ABI-arm64--v8a-17564B) ![Root required](https://img.shields.io/badge/Root-required-164655)
 
-**Northstar** lets you walk a test route on a rooted Android device. Set a course on the map, switch to the app you’re testing, and pause or resume from the floating joystick. End the route to steer manually. Save it to repeat the same trip after a code change.
+**Northstar** is a fake GPS app with a floating joystick for rooted Android phones. Pick a spot on the map to set your phone’s location. Turn the ring once and lift your finger to keep moving in that direction. You can also plot a route, switch apps and let Northstar follow it.
 
-**Requires root and a 64-bit ARM device.** The interface is in Simplified Chinese. Most testing has been on Android 16.
+**Requires root, Android 9 or later and a 64-bit ARM device.** The interface is in Simplified Chinese. The app has been tested primarily on Android 16.
 
 | Steer and change speed | Preview a saved route | Search saved places |
 | :---: | :---: | :---: |
@@ -14,53 +14,51 @@
 
 Local UI simulation using sample data from Sydney, Australia. The map is a static backdrop. [Still image](docs/media/map.png) · [Map credits](#installation-and-data)
 
-## What you can test
+## Getting started
 
-- **Manual movement** — Set a heading with the outer ring. Tap the center to pause or resume. Drag the speed slider from 0.5 to 5.0 m/s.
-- **Repeated trips** — Connect two or more points. Walk once, alternate directions, or jump back to the start after each pass. Set up to 999 trips.
-- **Route sharing** — Import and export GPX routes, GPX tracks and KML. Northstar backups also keep repeat settings.
+Install the APK from [Releases](https://github.com/Kcorena/Northstar/releases/latest) and grant root access. On launch, Northstar tries to start a paused session at the last saved position. Allow it to display over other apps to use the floating joystick.
 
-## First run
-
-<img src="docs/northstar.svg" alt="Northstar" width="68" align="right">
-
-Download the signed APK from [Releases](https://github.com/Kcorena/Northstar/releases). On launch, Northstar tries to start a paused session at the last saved position. Use a dedicated test device, as other apps may receive the simulated location.
-
-1. Pick a point on the map or search for an address or `latitude, longitude`. Tap **传送到此处** to set the starting position.
-2. Select a destination and tap **两点直达** to travel in a straight line. For a longer route, choose **多点规划** and add waypoints by tapping the map or searching. Use **撤销** to undo a stop and **开始** to start. Segments connect the points directly, without road routing.
-3. The floating joystick appears by default when a session starts. If permission is missing, tap **开启摇杆** and allow the overlay. The outer ring sets the bearing, which stays fixed when you lift your finger. Tap the center to pause or resume. Set the speed on the main screen from 0.5 to 5.0 m/s in 0.5 m/s steps.
-4. Tap the status row or swipe down on it to collapse the panel. Tap again or swipe up to bring the speed control back.
-5. Tap **停止虚拟定位** to restore normal location updates. Pausing keeps the simulated position active. Closing the joystick only hides the overlay.
-
-### Resizing the joystick
-
-Tap the diagonal arrows above the dial. Use **−** and **+** to change the size in 10% steps from 80% to 160%. The circular arrow restores 100%. Tap **✓** to return to the toolbar. The size is saved automatically. Drag the six dots to reposition the joystick.
-
-The white arrow shows the current heading. Only the green arc trails behind as you turn. [Compare eight joystick and slider prototypes](https://kcorena.github.io/Northstar-Motion/) in a browser.
-
-The tick marks sway together when you move the dial, leaving your heading unchanged. The speed slider moves in 0.5 m/s steps. Pull past either end and release to see the track spring back. Speed stays at the limit of 0.5 or 5.0 m/s.
-
-### Repeating a route
-
-Start a route, then tap **循环设置** on the map. Enter a total from 1 to 999 or use the stepper. Each one-way traversal counts as one trip, including the current trip.
-
-| Mode | Example route from A through B to C |
+| To… | In the app |
 | --- | --- |
-| 单程 · Once | A → B → C. This is the default. |
-| 往返 · Alternate directions | Three trips follow A → B → C, then C → B → A, then A → B → C. |
-| 重走 · Restart | Three trips follow A → B → C three times. Northstar jumps back to A after the first two trips. |
+| Stay in one place | Tap the map, search for an address or enter `latitude, longitude`. Tap **传送到此处** (Teleport here) and confirm. Dropping a pin alone leaves your location unchanged. |
+| Steer by hand | Turn the outer ring to aim the white arrow. Tap the center to start or pause. The map screen has a speed slider from 0.5 to 5.0 m/s in 0.5 m/s steps. |
+| Walk to a point | Pick a destination and tap **两点直达** (Go straight there) to walk from your current virtual position. |
+| Add stops | Pick the first stop and tap **多点规划** (Plan a route). Tap the map or search to add more points. Use **撤销** to undo and **开始** to start. |
+| Restore normal location updates | Return to the map and tap **停止虚拟定位** (Stop fake GPS). |
 
-You can change the plan while moving or paused. The current leg continues from the same position. Steering stays locked until the route ends. To stop from another app, tap the red square above the joystick and confirm with the white checkmark. Tap × or wait eight seconds to cancel.
+> Other apps may receive the virtual location. Pausing holds your position. Hiding the joystick only hides the controls.
+
+### Floating joystick
+
+Drag the six dots to move the joystick. Tap the diagonal arrows to resize it, then use **−** or **+** to adjust the size from 80% to 160% in 10% steps. The circular arrow restores 100%. Tap **✓** to return to the toolbar. Northstar remembers the size.
+
+Tap the status row or swipe down to hide the speed controls. Tap again or swipe up to bring them back.
+
+### Routes and repeats
+
+Northstar connects waypoints with straight lines. To follow a street, add points at turns or import an existing GPX track.
+
+Once you’re moving, open **循环设置** (Repeat settings) on the route card. **One pass from one end to the other counts as one trip.** Choose 1–999 trips, including the current one. You can change the count while moving or paused without losing your place.
+
+| Mode | Example route A → B → C |
+| --- | --- |
+| 单程 · Once (default) | Stop at C. |
+| 往返 · Alternate, 3 trips | Walk from A through B to C, retrace the route to A, then walk to C again. |
+| 重走 · Restart, 3 trips | Follow A → B → C three times. Jump back to A after the first two trips. |
+
+Tap the joystick center to pause or resume a route. The ring stays locked even when paused. To steer again, tap **结束路线** (End route) on the map, or tap the red square above the joystick and confirm with the white checkmark. Tap × or wait eight seconds to cancel.
 
 ### Places and saved routes
 
-Tap the map to drop a pin without moving the camera. Choosing a search result or a saved place moves the camera to it. The pin and crosshair buttons recenter the view on the selection and the simulated position respectively. Tap **传送到此处** to change the simulated position.
+- **Recenter the map.** Selecting a search result or a saved place centers the map on it. The pin and crosshair buttons center the map on your selection and your virtual position respectively. Neither changes your location.
+- **Save a place or route.** Tap the star to save, then the bookmark beside search to open your library. Expand a row to rename a place (**重命名**) or edit a route’s name and repeat settings (**编辑**).
+- **Preview a route.** Tap a saved route to see its one-way distance, point count and repeat settings. Your current walk continues. Tap the crosshair to fit the route, **返回收藏** to return to the list or × to return to the map. To switch routes, tap **开始路线** and confirm **传送并开始** (Teleport and start).
 
-Tap the star to save a place or route. Open the bookmark next to search and tap a name to see it on the map. Expand a row with the arrow to rename a place (**重命名**) or edit a route’s name and repeat settings (**编辑**).
+### Import and export
 
-The route preview shows the one-way distance, point count and repeat settings. Tap the crosshair to fit the entire route again. **返回收藏** takes you back to your place in the list. Tap × to return to the map. Any current walk continues during preview. To switch routes, tap **开始路线**, then **传送并开始** to move to the start and begin walking.
+All four formats work in both directions. Use **Northstar 备份** (Northstar backup) to keep places, routes and repeat settings when switching phones. Choose **GPX routes, GPX tracks or KML** to exchange names and coordinates with other apps.
 
-Use **Northstar 备份** to transfer places, routes and repeat settings. GPX routes, GPX tracks and KML carry names and coordinates only. Import previews the counts, skips duplicates and saves GPX track segments separately. Exported coordinates are plain text.
+Northstar previews the counts before import, skips duplicates and saves each segment of a GPX track separately. Exported files contain plain-text coordinates. Check them before sharing.
 
 ## Installation and data
 
@@ -70,7 +68,7 @@ Use **Northstar 备份** to transfer places, routes and repeat settings. GPX rou
 
 ## Roadmap
 
-Editing and reusing longer routes comes first. These plans may change as we test on more devices.
+Editing and reusing longer routes comes first. The following features are still in planning.
 
 - **Route editing** — Drag waypoints, reorder stops, undo changes, and preview distance and travel time.
 - **Location diagnostics** — Show the last successful location update, root access and service status.
@@ -85,6 +83,8 @@ Editing and reusing longer routes comes first. These plans may change as we test
 | [gradle](gradle/wrapper) | Gradle wrapper and distribution settings |
 | [scripts](scripts) | APK signing and release script |
 | [docs](docs/releases) | Release notes by version |
+
+[Try eight joystick and slider prototypes in your browser](https://kcorena.github.io/Northstar-Motion/).
 
 ## Build from source
 
