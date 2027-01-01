@@ -58,3 +58,44 @@ object RouteEngine {
         )
     }
 }
+
+enum class WalkMode { ONCE, ROUND_TRIP, RESTART }
+
+data class WalkPlan(val mode: WalkMode = WalkMode.ONCE, val count: Int = 1) {
+    init {
+        require(count in 1..999 && (mode != WalkMode.ONCE || count == 1))
+    }
+}
+
+data class WalkStatus(val trip: Int = 1, val returning: Boolean = false)
+
+// Store one polyline regardless of the number of trips. Each tick advances
+// at most one leg, even if every waypoint has the same coordinates.
+class RouteWalk(origin: GeoPoint, private val forward: List<GeoPoint>) {
+    init { require(forward.isNotEmpty()) }
+    private val back = (listOf(origin) + forward).asReversed().drop(1)
+    private var index = 0
+    var status = WalkStatus()
+        private set
+    var finished = false
+        private set
+
+    fun tick(previous: LocationState, plan: WalkPlan, elapsed: Long, wall: Long): LocationState {
+        val leg = if (status.returning) back else forward
+        val step = RouteEngine.advance(previous, leg, index, elapsed, wall)
+        index = step.nextWaypointIndex
+        if (!step.finished) return step.state
+        index = 0
+        val reverse = !status.returning && plan.mode == WalkMode.ROUND_TRIP
+        if (status.trip >= plan.count) {
+            finished = true
+            return step.state
+        }
+        val restart = !status.returning && plan.mode == WalkMode.RESTART
+        status = WalkStatus(status.trip + 1, returning = reverse)
+        val point = if (restart) back.last() else step.state.point
+        val next = if (reverse) back.first() else forward.first()
+        return step.state.copy(point = point, running = previous.running,
+            bearingDegrees = Geodesy.initialBearingDegrees(point, next))
+    }
+}

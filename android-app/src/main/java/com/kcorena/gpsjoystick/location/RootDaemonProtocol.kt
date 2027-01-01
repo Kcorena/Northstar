@@ -3,6 +3,9 @@ package com.kcorena.gpsjoystick.location
 import com.kcorena.gpsjoystick.domain.GeoPoint
 import com.kcorena.gpsjoystick.domain.LocationState
 import java.util.Locale
+import com.kcorena.gpsjoystick.domain.WalkMode
+import com.kcorena.gpsjoystick.domain.WalkPlan
+import com.kcorena.gpsjoystick.domain.WalkStatus
 
 data class DaemonControl(
     val generation: Long,
@@ -62,11 +65,14 @@ data class DaemonRoute(
     val generation: Long,
     val active: Boolean,
     val waypoints: List<GeoPoint>,
+    val origin: GeoPoint? = null,
+    val plan: WalkPlan = WalkPlan(),
 ) {
     fun encode(): String = buildString {
         append(generation)
         append('|')
         append(active)
+        if (origin != null) append("|@${origin.latitude},${origin.longitude},${plan.mode},${plan.count}")
         waypoints.forEach { point ->
             append('|')
             append(String.format(Locale.US, "%.10f,%.10f", point.latitude, point.longitude))
@@ -77,10 +83,13 @@ data class DaemonRoute(
         fun decode(value: String): DaemonRoute? = runCatching {
             val parts = value.trim().split('|')
             require(parts.size >= 2)
+            val meta = parts.getOrNull(2)?.takeIf { it.startsWith("@") }?.drop(1)?.split(',')
             DaemonRoute(
+                origin = meta?.let { GeoPoint(it[0].toDouble(), it[1].toDouble()) },
+                plan = meta?.let { WalkPlan(WalkMode.valueOf(it[2]), it[3].toInt()) } ?: WalkPlan(),
                 generation = parts[0].toLong(),
                 active = parts[1].toBooleanStrict(),
-                waypoints = parts.drop(2).filter(String::isNotBlank).map { encoded ->
+                waypoints = parts.drop(if (meta == null) 2 else 3).filter(String::isNotBlank).map { encoded ->
                     val coordinate = encoded.split(',')
                     require(coordinate.size == 2)
                     GeoPoint(coordinate[0].toDouble(), coordinate[1].toDouble())
@@ -103,6 +112,8 @@ data class DaemonSnapshot(
     val stateGeneration: Long,
     val appliedControlGeneration: Long,
     val completedRoute: Long = 0L,
+    val currentRoute: Long = 0L,
+    val walkStatus: WalkStatus = WalkStatus(),
 ) {
     fun encode(): String = String.format(
         Locale.US,
@@ -120,7 +131,7 @@ data class DaemonSnapshot(
         stateGeneration,
         appliedControlGeneration,
         completedRoute,
-    )
+    ) + if (currentRoute == 0L) "" else "|$currentRoute|${walkStatus.trip}|${walkStatus.returning}"
 
     fun toLocationState(): LocationState = LocationState(
         point = point,
@@ -166,6 +177,8 @@ data class DaemonSnapshot(
                 stateGeneration = parts[11].toLong(),
                 appliedControlGeneration = parts[12].toLong(),
                 completedRoute = parts.getOrNull(13)?.toLong() ?: 0L,
+                currentRoute = parts.getOrNull(14)?.toLong() ?: 0L,
+                walkStatus = WalkStatus(parts.getOrNull(15)?.toInt() ?: 1, parts.getOrNull(16)?.toBooleanStrict() ?: false),
             )
         }.getOrNull()
     }

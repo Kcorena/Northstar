@@ -4,7 +4,9 @@ import android.os.Process
 import android.os.SystemClock
 import com.kcorena.gpsjoystick.domain.LocationState
 import com.kcorena.gpsjoystick.domain.MovementEngine
-import com.kcorena.gpsjoystick.domain.RouteEngine
+import com.kcorena.gpsjoystick.domain.RouteWalk
+import com.kcorena.gpsjoystick.domain.WalkStatus
+import com.kcorena.gpsjoystick.domain.WalkPlan
 import java.io.File
 import kotlin.math.roundToInt
 
@@ -35,12 +37,9 @@ object RootLocationDaemonMain {
         var providersPrepared = false
         val initialRoute = DaemonRoute.decode(routeFile.readText())
         var appliedRouteGeneration = initialRoute?.generation ?: 0L
-        var routeWaypoints = if (initialRoute?.active == true) {
-            initialRoute.waypoints
-        } else {
-            emptyList()
-        }
-        var routeWaypointIndex = 0
+        fun DaemonRoute.walk() = if (active && waypoints.isNotEmpty()) RouteWalk(origin ?: state.point, waypoints) else null
+        var walk = initialRoute?.walk()
+        var plan = initialRoute?.plan ?: WalkPlan()
         var completedRoute = 0L
 
         try {
@@ -60,11 +59,11 @@ object RootLocationDaemonMain {
                 val route = DaemonRoute.decode(routeFile.readText())
                 if (route != null && route.generation > appliedRouteGeneration) {
                     appliedRouteGeneration = route.generation
-                    if (!route.active && routeWaypoints.isNotEmpty()) state = state.copy(running = false)
+                    if (!route.active && walk != null) state = state.copy(running = false)
                     completedRoute = 0L
-                    routeWaypoints = if (route.active) route.waypoints else emptyList()
-                    routeWaypointIndex = 0
+                    walk = route.walk()
                 }
+                if (route != null && route.generation == appliedRouteGeneration) plan = route.plan
                 val reposition = DaemonReposition.decode(repositionFile.readText())
                 if (reposition != null && reposition.generation > appliedRepositionGeneration) {
                     appliedRepositionGeneration = reposition.generation
@@ -84,19 +83,11 @@ object RootLocationDaemonMain {
 
                 val nowElapsed = SystemClock.elapsedRealtimeNanos()
                 val nowWall = System.currentTimeMillis()
-                if (routeWaypoints.isNotEmpty()) {
-                    val progress = RouteEngine.advance(
-                        previous = state,
-                        waypoints = routeWaypoints,
-                        nextWaypointIndex = routeWaypointIndex,
-                        nowElapsedRealtimeNanos = nowElapsed,
-                        nowWallTimeMillis = nowWall,
-                    )
-                    state = progress.state
-                    routeWaypointIndex = progress.nextWaypointIndex
-                    if (progress.finished) {
+                if (walk != null) {
+                    state = walk.tick(state, plan, nowElapsed, nowWall)
+                    if (walk.finished) {
                         completedRoute = appliedRouteGeneration
-                        routeWaypoints = emptyList()
+                        walk = null
                     }
                 } else if (completedRoute == 0L) {
                     state = MovementEngine.advance(state, nowElapsed, nowWall)
@@ -104,7 +95,11 @@ object RootLocationDaemonMain {
                 RootLocationCommands.publish(state.toLocationSample()).forEach(::requireCommandSuccess)
                 // Do not step past the endpoint while the UI acknowledges completion.
                 if (completedRoute != 0L) state = state.copy(running = false)
-                snapshot = DaemonSnapshot.from(state, appliedControlGeneration).copy(completedRoute = completedRoute)
+                snapshot = DaemonSnapshot.from(state, appliedControlGeneration).copy(
+                    completedRoute = completedRoute,
+                    currentRoute = if (walk != null) appliedRouteGeneration else 0L,
+                    walkStatus = walk?.status ?: WalkStatus(),
+                )
                 stateFile.writeText(snapshot.encode())
 
                 val remaining = TickMillis - (SystemClock.elapsedRealtime() - tickStarted)
