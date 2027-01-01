@@ -1,22 +1,24 @@
-![Northstar · Fake GPS joystick for Android](docs/media/banner.en.png)
+![Northstar · Mock Location for Android](docs/media/banner.en.png)
 
 [**Download APK**](https://github.com/Kcorena/Northstar/releases/latest) · [简体中文](README.md) · [Build from source](#build-from-source) · [Report an issue](https://github.com/Kcorena/Northstar/issues)
 
 [![Latest release](https://img.shields.io/github/v/release/Kcorena/Northstar?label=APK&color=08785F)](https://github.com/Kcorena/Northstar/releases/latest) ![Android 9+](https://img.shields.io/badge/Android-9%2B-17564B) ![ARM64](https://img.shields.io/badge/ABI-arm64--v8a-17564B) ![Root required](https://img.shields.io/badge/Root-required-164655)
 
-**Northstar** is a fake GPS app with a floating joystick for rooted Android phones. Pick a spot on the map to set your phone’s location. Turn the ring once and lift your finger to keep moving in that direction. You can also plot a route, switch apps and let Northstar follow it.
+**Northstar** is a mock location app for rooted Android phones. Pick a spot on the map to set your phone’s location. Start moving, turn the floating joystick to choose a heading, then lift your thumb. Northstar keeps going until you pause or turn again. You can also draw a route and follow it while using another app.
 
 **Requires root, Android 9 or later and a 64-bit ARM device.** The interface is in Simplified Chinese. The app has been tested primarily on Android 16.
 
-| Steer and change speed | Preview a saved route | Search saved places |
+| Steer and adjust speed | Teleport, then stop | Preview a saved route |
 | :---: | :---: | :---: |
-| [![Steering and changing speed](docs/media/joystick.gif)](docs/media/map.png) | [![Seven waypoints along Darling Harbour](docs/media/route.png)](docs/media/route.png) | [![Saved places in Sydney](docs/media/library.png)](docs/media/library.png) |
+| [![Turn the ring and change speed](docs/media/joystick.gif)](docs/media/map.png) | [![The pin becomes the virtual position. Stopping returns to the blue device dot.](docs/media/teleport.gif)](docs/media/pin.png) | [![Seven waypoints along Darling Harbour](docs/media/route.png)](docs/media/route.png) |
 
-Local UI simulation using sample data from Sydney, Australia. The map is a static backdrop. [Still image](docs/media/map.png) · [Map credits](#installation-and-data)
+Locally rendered with the 0.3.15 interface, sample locations and a static map of Sydney. The teleport demo skips confirmation and the wait for a location fix.
+
+[Joystick](docs/media/map.png) · [Selected point](docs/media/pin.png) · [Device location](docs/media/device.png) · [Saved places](docs/media/library.png) · [Map credits](#installation-and-data)
 
 ## Getting started
 
-Install the APK from [Releases](https://github.com/Kcorena/Northstar/releases/latest). Tap **启动虚拟定位** and grant location and root access. Each new session starts paused at the phone’s current position. After you stop fake GPS, it stays off when you reopen Northstar. Allow it to display over other apps to use the floating joystick.
+Install the APK from [Releases](https://github.com/Kcorena/Northstar/releases/latest). Tap **启动虚拟定位** and grant location and root access. Each new session starts paused at the phone’s current position. Once you stop a session, reopening Northstar won’t restart it. Allow it to display over other apps to use the floating joystick.
 
 | To… | In the app |
 | --- | --- |
@@ -24,8 +26,8 @@ Install the APK from [Releases](https://github.com/Kcorena/Northstar/releases/la
 | Steer by hand | Turn the outer ring to aim the white arrow. Tap the center to start or pause. The map screen has a speed slider from 0.5 to 5.0 m/s in 0.5 m/s steps. |
 | Walk to a point | Pick a destination and tap **两点直达** (Go straight there) to walk from your current virtual position. |
 | Add stops | Pick the first stop and tap **多点规划** (Plan a route). Tap the map or search to add more points. Use **撤销** to undo and **开始** to start. |
-| Reset the starting point | Confirm the green return arrow on the right. The walk ends and the map glides to the phone’s newly acquired position. Fake GPS stays on. |
-| Stop fake GPS | Tap **停止虚拟定位**. The map glides back to your phone’s position. The blue arrow indicates that fake GPS is off. Tap **真实位置** at the bottom to refresh and recenter. |
+| Reset the starting point | Confirm the green return arrow on the right. The walk ends and the map glides to the phone’s newly acquired position. The mock location session stays active. |
+| Stop mock location | Tap **停止虚拟定位**. The map glides back to your phone’s position. The blue arrow indicates that the session has ended. Tap **真实位置** at the bottom to refresh and recenter. |
 
 > Other apps may receive the virtual location. Pausing holds your position. Hiding the joystick only hides the controls.
 
@@ -66,7 +68,7 @@ Northstar previews the counts before import, skips duplicates and saves each seg
 
 - The package ID is `com.kcorena.gpsjoystick`. Public releases have a dedicated signing key. If a local test build uses the same package ID, export your library first. Android cannot install an update signed with a different key.
 - The map needs an internet connection. [MapLibre](https://maplibre.org/) renders the Positron basemap from [OpenFreeMap](https://openfreemap.org/), with data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). Typing matches saved places immediately. After a 220 ms pause, Android’s geocoder supplies suggestions where available and may send the query over the network. The keyboard search key submits a separate search to [Nominatim](https://nominatim.openstreetmap.org/). Coordinates are parsed locally.
-- Northstar uses root for fake GPS and overlay permission for the joystick. Starting from the phone’s position requires foreground location access. Precise access enables satellite fixes. The starting point becomes the locally stored virtual position. Viewing the area requests the corresponding map tiles.
+- Northstar uses root to set the mock location and overlay permission for the joystick. Starting from the phone’s position requires foreground location access. Precise access enables satellite fixes. The starting point becomes the locally stored virtual position. Viewing the area requests the corresponding map tiles.
 - During a reset, Northstar briefly releases the system providers for a fresh fix. Other apps may receive the phone’s position. If no fix arrives, the virtual point stays where it was and movement remains paused.
 - Northstar checks the system mock providers on stop. Other apps may still show an old position. If the phone keeps reporting the last simulated point, Northstar waits for a new fix. The blue dot shows a device reading and cannot confirm that other apps have updated.
 

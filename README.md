@@ -4,15 +4,17 @@
 
 [![Latest release](https://img.shields.io/github/v/release/Kcorena/Northstar?label=APK&color=08785F)](https://github.com/Kcorena/Northstar/releases/latest) ![Android 9+](https://img.shields.io/badge/Android-9%2B-17564B) ![ARM64](https://img.shields.io/badge/ABI-arm64--v8a-17564B) ![Root required](https://img.shields.io/badge/Root-required-164655)
 
-**Northstar** 是一款带悬浮摇杆的 Android 虚拟定位（Fake GPS）应用。 在地图上选个地点，就能把手机的 GPS 位置设在那里。想走动时，拨一下摇杆外圈，松手后就会沿这个方向一直走。也可以提前画好路线，切到其他应用后让它按路线走。
+**Northstar** 是一款带悬浮摇杆的 Android 虚拟定位应用。在地图上选个地点，就能把手机的位置设在那里。开始移动后，拨一下摇杆外圈，松手就能沿这个方向一直走。也可以提前画好路线，切到其他应用后让它按路线走。
 
-**需要 已获取 Root 权限的 64 位 ARM 手机，系统为 Android 9 或更高版本。** 目前仅提供简体中文界面，主要在 Android 16 上验证过。
+**需要已获取 Root 权限的 64 位 ARM 手机，系统为 Android 9 或更高版本。** 目前仅提供简体中文界面，主要在 Android 16 上验证过。
 
-| 摇杆转向与调速 | 收藏路线预览 | 地点管理 |
+| 摇杆转向与调速 | 图钉传送与停止定位 | 收藏路线预览 |
 | :---: | :---: | :---: |
-| [![拖动摇杆外圈转向，再调节速度](docs/media/joystick.gif)](docs/media/map.png) | [![达令港东岸七点路线，往返四趟](docs/media/route.png)](docs/media/route.png) | [![收藏页中的悉尼地标](docs/media/library.png)](docs/media/library.png) |
+| [![拨动外圈转向，再拖动速度条](docs/media/joystick.gif)](docs/media/map.png) | [![图钉收成绿色虚拟点，停止后地图回到蓝色的手机位置](docs/media/teleport.gif)](docs/media/pin.png) | [![达令港东岸七点路线，往返四趟](docs/media/route.png)](docs/media/route.png) |
 
-以上为本地模拟画面，使用悉尼示例数据和静态底图。[查看静态图](docs/media/map.png) · [地图来源](#安装与数据)
+画面用 0.3.15 版界面、悉尼示例地点和静态底图在本地模拟生成。传送演示略去了确认和等待定位的过程。
+
+[悬浮摇杆](docs/media/map.png) · [选中地点](docs/media/pin.png) · [真实位置](docs/media/device.png) · [我的收藏](docs/media/library.png) · [地图来源](#安装与数据)
 
 ## 开始使用
 
