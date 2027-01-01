@@ -1,6 +1,15 @@
 package com.kcorena.gpsjoystick.ui
 
 import android.content.Context
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.rotate
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -79,6 +88,8 @@ internal fun LibraryPage(
     val listState = key(order, search, showRoutes) { rememberLazyListState() }
     val places = remember(points, order, search) { libraryItems(points, order, search) { it.name } }
     val walks = remember(routes, order, search) { libraryItems(routes, order, search) { it.name } }
+    var expanded by remember(order, search, showRoutes) { mutableStateOf<String?>(null) }
+    fun toggle(key: String) { expanded = if (expanded == key) null else key }
     val count = if (showRoutes) routes.size else points.size
     var previousCount by remember { mutableIntStateOf(count) }
     LaunchedEffect(count) {
@@ -131,11 +142,13 @@ internal fun LibraryPage(
                 }
                 if (showRoutes) items(walks, key = { "r" + it.id }) { route ->
                     val distance = remember(route) { routeDistance(route.points) }
-                    LibraryRow(route.name, "${route.points.size}\u00A0个点  ·  $distance", true, { useRoute(route) },
+                    LibraryRow(route.name, "${route.points.size}\u00A0个点  ·  $distance  ·  ${route.plan.label}", true,
+                        expanded == "r" + route.id, { toggle("r" + route.id) }, { useRoute(route) },
                         { renameRoute(route.id) }, { deleteRoute(route.id) })
                 } else items(places, key = { "p" + it.id }) { point ->
                     LibraryRow(point.name, String.format(Locale.US, "%.5f, %.5f", point.point.latitude, point.point.longitude),
-                        false, { usePoint(point) }, { renamePoint(point.id) }, { deletePoint(point.id) })
+                        false, expanded == "p" + point.id, { toggle("p" + point.id) },
+                        { usePoint(point) }, { renamePoint(point.id) }, { deletePoint(point.id) })
                 }
             }
         }
@@ -154,32 +167,54 @@ private fun TabButton(title: String, count: Int, active: Boolean, select: () -> 
 }
 
 @Composable
-private fun LibraryRow(name: String, detail: String, route: Boolean, use: () -> Unit, rename: () -> Unit, delete: () -> Unit) {
-    var menu by remember { mutableStateOf(false) }
+private fun LibraryRow(
+    name: String, detail: String, route: Boolean, expanded: Boolean,
+    toggle: () -> Unit, use: () -> Unit, rename: () -> Unit, delete: () -> Unit,
+) {
     var deleting by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth().heightIn(min = 76.dp).clickable(
-        onClickLabel = if (route) "路线操作" else "在地图上查看",
-    ) { if (route) menu = true else use() }, verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(36.dp).background(Color(0xFFE4F4EB), RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
-            if (route) RouteGlyph(true)
-            else Icon(painterResource(R.drawable.ic_save), null, Modifier.size(20.dp), tint = Pine)
-        }
-        Column(Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 13.dp)) {
-            Text(name, color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (!name.contains(detail)) {
-                Text(detail, color = Muted, fontSize = 12.sp)
+    val turn by animateFloatAsState(if (expanded) 90f else -90f, tween(220), label = "disclosure")
+    Column(Modifier.fillMaxWidth().background(
+        if (expanded) Color(0xFFEDF6F0) else Color.Transparent, RoundedCornerShape(22.dp),
+    )) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 76.dp).clickable(
+            onClickLabel = if (route) "路线操作" else "在地图上查看",
+            onClick = if (route) toggle else use,
+        ).padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(36.dp).background(if (expanded) Color.White else Color(0xFFE4F4EB), CircleShape),
+                contentAlignment = Alignment.Center) {
+                if (route) RouteGlyph(true)
+                else Icon(painterResource(R.drawable.ic_save), null, Modifier.size(20.dp), tint = Pine)
+            }
+            Column(Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 12.dp)) {
+                Text(name, color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Medium,
+                    maxLines = if (expanded) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis)
+                if (!name.contains(detail)) Text(detail, color = Muted, fontSize = 12.sp, lineHeight = 17.sp)
+            }
+            IconButton(toggle) {
+                Icon(painterResource(R.drawable.ic_disclose),
+                    if (expanded) "收起操作" else "展开操作", Modifier.size(19.dp).rotate(turn), tint = Pine)
             }
         }
-        Box {
-            ToolIcon(R.drawable.ic_more, "$name 的操作", { menu = true }, Muted)
-            DropdownMenu(menu, { menu = false }, shape = RoundedCornerShape(20.dp), containerColor = Mist) {
-                DropdownMenuItem({ Text(if (route) "开始路线" else "在地图上查看") }, { menu = false; use() })
-                DropdownMenuItem({ Text("重命名") }, { menu = false; rename() })
-                DropdownMenuItem({ Text("删除", color = MaterialTheme.colorScheme.error) }, { menu = false; deleting = true })
+        AnimatedVisibility(expanded,
+            enter = expandVertically(tween(240), expandFrom = Alignment.Top) + fadeIn(tween(190)),
+            exit = shrinkVertically(tween(190), shrinkTowards = Alignment.Top) + fadeOut(tween(130)),
+        ) {
+            Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                @Composable fun RowScope.action(label: String, color: Color, ink: Color, click: () -> Unit) {
+                    Surface(click, Modifier.weight(1f), shape = CircleShape, color = color) {
+                        Box(Modifier.heightIn(min = 46.dp).padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
+                            Text(label, color = ink, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                        }
+                    }
+                }
+                action(if (route) "开始" else "查看", Pine, Color.White, use)
+                action(if (route) "编辑" else "改名", Color.White, Pine, rename)
+                action("删除", Color(0xFFFBECE8), Color(0xFFA13D31)) { deleting = true }
             }
         }
     }
-    HorizontalDivider(Modifier.padding(start = 48.dp), color = Color(0xFFE2EBE6))
+    if (!expanded) HorizontalDivider(Modifier.padding(start = 54.dp), color = Color(0xFFE2EBE6))
     if (deleting) NorthstarDialog(
         R.drawable.ic_star, "删除收藏？", { deleting = false },
         "删除", { deleting = false; delete() }, destructive = true,
