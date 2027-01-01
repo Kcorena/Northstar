@@ -10,8 +10,14 @@ internal fun mapFocusY(height: Int) = ((height - mapBottomInset(height)) / 2).to
 // At the renderer's maximum a single street or building can fill the screen.
 // Stop the automatic move at street scale. Keep a closer manual zoom intact.
 internal const val MAX_MAP_ZOOM = 19.0
-internal fun teleportZoom(current: Double, maximum: Double, bothVisible: Boolean) =
-    if (bothVisible) maxOf(current, minOf(17.5, maximum)) else current
+internal data class LandingZoom(val approach: Double, val finish: Double)
+
+// A pin can be on a different continent from the old dot. Its landing should
+// depend only on the street scale and the user's current zoom.
+internal fun teleportZoom(current: Double, maximum: Double): LandingZoom {
+    val finish = maxOf(current, 17.5).coerceAtMost(maximum)
+    return LandingZoom(minOf(current, finish - .65).coerceAtLeast(0.0), finish)
+}
 
 // A preview overlays the current session. Closing it reveals the latest
 // active route or the unfinished draft, not a snapshot from when it opened.
@@ -28,7 +34,10 @@ internal fun cameraStep(previous: LocationState?, current: LocationState, previe
         if (!centered || !previous.running) return CameraStep.CENTER
         return if (previous.point != current.point) CameraStep.TRACK else CameraStep.HOLD
     }
-    if (previous.running || previous.bearingDegrees != current.bearingDegrees || previous.point != current.point) {
+    // A daemon round-trip rounds coordinates to ten decimals. Do not cancel
+    // an in-flight camera move for a sub-centimeter change in a paused point.
+    val moved = previous.point != current.point && Geodesy.distanceMeters(previous.point, current.point) >= .01
+    if (previous.running || previous.bearingDegrees != current.bearingDegrees || moved) {
         return CameraStep.CENTER
     }
     return CameraStep.BROWSE

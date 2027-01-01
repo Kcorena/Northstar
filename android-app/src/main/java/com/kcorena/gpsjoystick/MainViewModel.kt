@@ -96,10 +96,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         setSimulationEnabled(true)
     }
 
-    fun beginDeviceLookup(deadline: Long) {
+    suspend fun beginDeviceLookup(deadline: Long): Boolean {
         controller.setRunning(false)
         cancelRoute()
         app.daemonStorage.setFixDeadline(deadline)
+        return withContext(Dispatchers.IO) {
+            repeat(50) {
+                if (deliveryStatus.value != DeliveryStatus.Publishing) return@withContext false
+                if (app.daemonStorage.releasedFor(deadline)) return@withContext true
+                delay(80)
+            }
+            false
+        }
     }
 
     fun endDeviceLookup() = app.daemonStorage.setFixDeadline(0)

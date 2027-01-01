@@ -1,6 +1,8 @@
 package com.kcorena.gpsjoystick.location
 
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 
 class RootDaemonStorage(filesDir: File) {
     val directory = File(filesDir, "root-daemon").apply { mkdirs() }
@@ -11,8 +13,15 @@ class RootDaemonStorage(filesDir: File) {
     val repositionFile = File(directory, "reposition")
     val routeFile = File(directory, "route")
     private val fixDeadline = File(directory, "device-fix-until")
+    private val fixReady = File(directory, "device-fix-ready")
 
-    fun setFixDeadline(deadline: Long) = writeAtomically(fixDeadline, deadline.toString())
+    fun setFixDeadline(deadline: Long) {
+        if (deadline != 0L) fixReady.writeText("")
+        writeAtomically(fixDeadline, deadline.toString())
+    }
+
+    fun releasedFor(deadline: Long): Boolean =
+        deadline > 0L && fixReady.readText().toLongOrNull() == deadline
 
     init {
         listOf(controlFile, stateFile, errorFile, pidFile, repositionFile, routeFile).forEach {
@@ -57,6 +66,7 @@ class RootDaemonStorage(filesDir: File) {
     private fun writeAtomically(target: File, value: String) {
         val temporary = File(target.parentFile, "${target.name}.tmp")
         temporary.writeText(value)
-        check(temporary.renameTo(target)) { "无法更新 ${target.name}" }
+        Files.move(temporary.toPath(), target.toPath(),
+            StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
     }
 }

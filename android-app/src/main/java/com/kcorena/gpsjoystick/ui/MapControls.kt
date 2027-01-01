@@ -87,9 +87,9 @@ internal fun MapUtilityButtons(
     var restoring by rememberSaveable { mutableStateOf(false) }
     if (restoring && virtual && !busy) {
         NorthstarDialog(
-            R.drawable.ic_reset_origin, "以当前位置为起点？", { restoring = false },
-            "移到当前位置", { restoring = false; onDevice() },
-        ) { Text("结束当前移动，将虚拟位置移到手机所在处，并在地图上居中。") }
+            R.drawable.ic_reset_origin, "归位到真实位置？", { restoring = false },
+            "归位并居中", { restoring = false; onDevice() },
+        ) { Text("结束当前移动，把虚拟点移到手机所在处。虚拟定位保持开启。") }
     }
     var focusing by rememberSaveable { mutableStateOf(false) }
     var viewingPin by rememberSaveable(pinnedPoint) { mutableStateOf(false) }
@@ -104,10 +104,10 @@ internal fun MapUtilityButtons(
     }
     if (focusing && virtual) {
         NorthstarDialog(
-            R.drawable.ic_focus, "回到虚拟位置？", { focusing = false },
-            "回到当前位置", { focusing = false; onFocusCurrent() },
+            R.drawable.ic_focus, "查看虚拟位置？", { focusing = false },
+            "虚拟点居中", { focusing = false; onFocusCurrent() },
         ) {
-            Text("回到当前位置，保留图钉。")
+            Text("只移动地图，虚拟位置不变。")
             Coordinates(currentPoint)
         }
     }

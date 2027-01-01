@@ -135,6 +135,8 @@ class MainActivity : ComponentActivity() {
     private var device by mutableStateOf(DevicePosition())
     private var requestPermissionOnStop = false
     private var centerOnFix = true
+    private var animateDeviceReturn = false
+    private var refineDeviceCenter = false
     private var locating by mutableStateOf(false)
     private var lookup: Job? = null
     private var afterPermission: (() -> Unit)? = null
@@ -156,6 +158,9 @@ class MainActivity : ComponentActivity() {
     private fun returnToDevice() {
         lookup?.cancel()
         endLanding()
+        map?.cancelTransitions()
+        animateDeviceReturn = true
+        refineDeviceCenter = false
         pendingMapPoint = null
         centerOnFix = true
         requestPermissionOnStop = true
@@ -200,11 +205,14 @@ class MainActivity : ComponentActivity() {
         lookup = lifecycleScope.launch {
             locating = true
             try {
-                if (reset) viewModel.beginDeviceLookup(deadline)
+                if (reset && !viewModel.beginDeviceLookup(deadline)) {
+                    Toast.makeText(this@MainActivity, "系统定位源暂未就绪，请重试", Toast.LENGTH_SHORT).show()
+                    return@launch
+                }
                 val current = if (reset) null else device.currentPoint(SystemClock.elapsedRealtime())
                 val origin = current ?: DeviceLocator(this@MainActivity).acquire(previous)
                 if (origin == null || SystemClock.elapsedRealtime() >= deadline) {
-                    Toast.makeText(this@MainActivity, "未获取到当前位置，请重试", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@MainActivity, "未收到新位置，请在信号良好处重试", Toast.LENGTH_SHORT).show()
                     return@launch
                 }
                 if (reset) {
@@ -212,14 +220,19 @@ class MainActivity : ComponentActivity() {
                     map?.cancelTransitions()
                     pendingMapPoint = null
                     pin(null)
+                    setTracking(false)
                     viewModel.controller.setRunning(false)
+                    // Prevent the state collector from snapping ahead of the flight.
+                    lastDisplay = viewModel.state.value.copy(point = origin, running = false)
                     viewModel.selectPoint(origin)
-                    centerCurrent()
+                    travelTo(origin, mapBottomInset(mapView.height), zoom = 16.0)
                 } else {
                     locator.clear()
                     device = DevicePosition()
                     requestPermissionOnStop = false
                     centerOnFix = true
+                    animateDeviceReturn = false
+                    refineDeviceCenter = false
                     lastDisplay = null
                     viewModel.startAtDevice(origin)
                     afterStart()
@@ -229,7 +242,9 @@ class MainActivity : ComponentActivity() {
             } catch (_: Exception) {
                 Toast.makeText(this@MainActivity, "当前位置不可用，请重试", Toast.LENGTH_SHORT).show()
             } finally {
-                if (reset) runCatching { viewModel.endDeviceLookup() }
+                if (reset) runCatching { viewModel.endDeviceLookup() }.onFailure {
+                    Toast.makeText(this@MainActivity, "正在等待虚拟定位恢复", Toast.LENGTH_SHORT).show()
+                }
                 locating = false
             }
         }
@@ -252,6 +267,7 @@ class MainActivity : ComponentActivity() {
 
     private fun previewPoint(point: GeoPoint, search: Boolean) {
         centerOnFix = false
+        refineDeviceCenter = false
         pin(point)
         val id = selectionId
         pendingMapPoint = point
@@ -284,10 +300,10 @@ class MainActivity : ComponentActivity() {
                 .padding(doubleArrayOf(0.0, 0.0, 0.0, bottom)).bearing(0.0).tilt(0.0).build(),
         )
 
-    private fun travelTo(point: GeoPoint, padding: Double, done: (Boolean) -> Unit = {}) {
+    private fun travelTo(point: GeoPoint, padding: Double, zoom: Double = 15.5, done: (Boolean) -> Unit = {}) {
         val ready = map ?: return done(false)
         val target = LatLng(point.latitude, point.longitude)
-        val update = cameraAt(target, 15.5, padding)
+        val update = cameraAt(target, zoom, padding)
         if (!ValueAnimator.areAnimatorsEnabled()) {
             ready.moveCamera(update)
             done(true)
@@ -324,13 +340,9 @@ class MainActivity : ComponentActivity() {
         val id = ++selectionId
         ready.cancelTransitions()
         val target = LatLng(point.latitude, point.longitude)
-        val old = viewModel.state.value.point
-        val previous = ready.projection.toScreenLocation(LatLng(old.latitude, old.longitude))
         val tip = ready.projection.toScreenLocation(target)
-        fun visible(p: android.graphics.PointF) =
-            p.x >= 0 && p.x < mapView.width && p.y >= 0 && p.y < mapView.height
         val zoom = ready.cameraPosition.zoom
-        val finalZoom = teleportZoom(zoom, ready.maxZoomLevel, lastDisplay != null && visible(previous) && visible(tip))
+        val zooms = teleportZoom(zoom, ready.maxZoomLevel)
 
         // Commit immediately. Only the presentation waits for the camera.
         landing = point
@@ -365,19 +377,19 @@ class MainActivity : ComponentActivity() {
                     collapse = null
                     marker.hidePin()
                     heading.alpha = 1f
-                    if (finalZoom > zoom) moveTo(finalZoom, 480, ::finish) else finish()
+                    moveTo(zooms.finish, 480, ::finish)
                 }
                 start()
             }
         }
         if (!ValueAnimator.areAnimatorsEnabled()) {
-            jumpTo(target, finalZoom)
+            jumpTo(target, zooms.finish)
             finish()
-        } else if (kotlin.math.abs(tip.x - mapView.width / 2f) < 1f &&
+        } else if (zooms.approach == zoom && kotlin.math.abs(tip.x - mapView.width / 2f) < 1f &&
             kotlin.math.abs(tip.y - mapFocusY(mapView.height)) < 1f) {
             foldPin()
         } else {
-            moveTo(zoom, 360, ::foldPin)
+            moveTo(zooms.approach, 360, ::foldPin)
         }
     }
 
@@ -763,6 +775,7 @@ class MainActivity : ComponentActivity() {
                 if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) {
                     endLanding()
                     centerOnFix = false
+                    refineDeviceCenter = false
                 }
             }
             readyMap.addOnCameraMoveListener { positionHeading() }
@@ -889,9 +902,16 @@ class MainActivity : ComponentActivity() {
                 heading.visibility = android.view.View.INVISIBLE
             } else {
                 heading.display(true, device.bearing)
-                if (centerOnFix && pendingMapPoint == null && multiPointDraft.isEmpty() && routePreview == null) {
+                val refine = refineDeviceCenter && device.preciseSource
+                if ((centerOnFix || refine) && pendingMapPoint == null && multiPointDraft.isEmpty() && routePreview == null) {
                     centerOnFix = false
-                    jumpTo(LatLng(fix.latitude, fix.longitude), 16.0)
+                    refineDeviceCenter = !device.preciseSource
+                    if (animateDeviceReturn || refine) {
+                        animateDeviceReturn = false
+                        travelTo(fix, mapBottomInset(mapView.height), zoom = 16.0)
+                    } else {
+                        jumpTo(LatLng(fix.latitude, fix.longitude), 16.0)
+                    }
                 }
             }
             positionHeading()

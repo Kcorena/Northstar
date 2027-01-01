@@ -5,6 +5,26 @@ import org.junit.Test
 import com.kcorena.gpsjoystick.domain.GeoPoint
 
 class SessionStopTest {
+    @Test fun resetWaitsForTheMatchingReleaseEvenOnRapidRetries() {
+        val temp = java.nio.file.Files.createTempDirectory("fix-handoff").toFile()
+        try {
+            val storage = RootDaemonStorage(temp)
+            val ready = java.io.File(storage.directory, "device-fix-ready")
+            storage.setFixDeadline(11000)
+            assertFalse(storage.releasedFor(11000))
+            ready.writeText("11000")
+            assertTrue(storage.releasedFor(11000))
+            storage.setFixDeadline(12000)
+            assertFalse(storage.releasedFor(11000))
+            ready.writeText("11000")
+            assertFalse(storage.releasedFor(12000))
+            ready.writeText("12000")
+            assertTrue(storage.releasedFor(12000))
+        } finally {
+            temp.deleteRecursively()
+        }
+    }
+
     @Test fun startRequiresAnUnexpiredReading() {
         val here = GeoPoint(10.0, 20.0)
         val fix = DevicePosition(here, receivedAt = 100L)

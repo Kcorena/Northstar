@@ -20,6 +20,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class MapControlsTest {
+    @Test fun roundedDaemonReplyDoesNotInterruptAFlightToThePhone() {
+        val target = LocationState(GeoPoint(10.123456789123, 20.0))
+        val reply = target.copy(point = GeoPoint(10.1234567891, 20.0))
+        assertEquals(CameraStep.BROWSE, cameraStep(target, reply, false, false))
+        val moved = reply.copy(point = GeoPoint(10.12346, 20.0))
+        assertEquals(CameraStep.CENTER, cameraStep(reply, moved, false, false))
+    }
+
     @Test
     fun trackingFocusMatchesThePaddedSelectionCamera() {
         for (height in listOf(720, 1066, 2399, 2400)) {
@@ -30,11 +38,19 @@ class MapControlsTest {
     }
 
     @Test
-    fun onlySharedViewportTeleportsZoomIn() {
-        assertEquals(15.5, teleportZoom(15.5, 22.0, false), 0.0)
-        assertEquals(17.5, teleportZoom(15.5, 22.0, true), 0.0)
-        assertEquals(16.5, teleportZoom(15.5, 16.5, true), 0.0)
-        assertEquals(18.5, teleportZoom(18.5, 19.0, true), 0.0)
+    fun teleportsUseStreetScaleEvenAfterPanningOffTheOldPoint() {
+        val landing = teleportZoom(15.5, 19.0)
+        assertEquals(15.5, landing.approach, 0.0)
+        assertEquals(17.5, landing.finish, 0.0)
+        assertEquals(16.5, teleportZoom(15.5, 16.5).finish, 0.0)
+    }
+
+    @Test fun repeatedTeleportsStillZoomInWithoutAccumulatingZoom() {
+        for (start in listOf(17.5, 18.5, 19.0)) {
+            val landing = teleportZoom(start, 19.0)
+            assertTrue(landing.finish > landing.approach)
+            assertEquals(start, landing.finish, 0.0)
+        }
     }
 
     @Test

@@ -24,8 +24,8 @@ Install the APK from [Releases](https://github.com/Kcorena/Northstar/releases/la
 | Steer by hand | Turn the outer ring to aim the white arrow. Tap the center to start or pause. The map screen has a speed slider from 0.5 to 5.0 m/s in 0.5 m/s steps. |
 | Walk to a point | Pick a destination and tap **两点直达** (Go straight there) to walk from your current virtual position. |
 | Add stops | Pick the first stop and tap **多点规划** (Plan a route). Tap the map or search to add more points. Use **撤销** to undo and **开始** to start. |
-| Reset the starting point | Confirm the green return arrow on the right. This ends the current walk, moves the virtual point to your phone’s position and recenters the map. |
-| Stop fake GPS | Tap **停止虚拟定位**. The blue arrow indicates that fake GPS is off. Tap **真实位置** at the bottom to refresh and center your position. |
+| Reset the starting point | Confirm the green return arrow on the right. The walk ends and the map glides to the phone’s newly acquired position. Fake GPS stays on. |
+| Stop fake GPS | Tap **停止虚拟定位**. The map glides back to your phone’s position. The blue arrow indicates that fake GPS is off. Tap **真实位置** at the bottom to refresh and recenter. |
 
 > Other apps may receive the virtual location. Pausing holds your position. Hiding the joystick only hides the controls.
 
@@ -51,7 +51,7 @@ Tap the joystick center to pause or resume a route. The ring stays locked even w
 
 ### Places and saved routes
 
-- **Drop a pin.** Tapping the map leaves the view in place. Search results and saved places center the pin in the space above the bottom panel. When you confirm a teleport, the pin settles into a dot at that same center. If both positions were on screen, the map zooms in while keeping nearby streets in view. The same center is used while moving.
+- **Drop a pin.** Tapping the map leaves the view in place. Search results and saved places center the pin above the bottom panel. A teleport folds the pin into a dot and zooms to street level even if the previous position is off screen. At close range the camera pulls back slightly and returns to your chosen scale.
 - **Recenter the map.** The pin and crosshair buttons center the map on your selection and your virtual position respectively. Neither changes your location.
 - **Save a place or route.** Tap the star to save, then the bookmark beside search to open your library. Expand a row to rename a place (**重命名**) or edit a route’s name and repeat settings (**编辑**).
 - **Preview a route.** Tap a saved route to see its one-way distance, point count and repeat settings. Your current walk continues. Tap the crosshair to fit the route, **返回收藏** to return to the list or × to return to the map. To switch routes, tap **开始路线** and confirm **传送并开始** (Teleport and start).

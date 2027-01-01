@@ -54,16 +54,21 @@ internal class DeviceLocator(private val context: Context) {
 
     suspend fun acquire(previous: GeoPoint): GeoPoint? {
         val precise = CompletableDeferred<GeoPoint>()
-        val anyFix = CompletableDeferred<GeoPoint>()
+        val anyFix = CompletableDeferred<Unit>()
+        var latest: DevicePosition? = null
         try {
             listen(previous) { fix ->
                 if (fix.point != null) {
-                    anyFix.complete(fix.point)
+                    latest = fix
+                    anyFix.complete(Unit)
                     if (fix.preciseSource) precise.complete(fix.point)
                 }
             }
-            return withTimeoutOrNull(6_000L) { precise.await() }
-                ?: withTimeoutOrNull(9_000L) { anyFix.await() }
+            if (allowed(Manifest.permission.ACCESS_FINE_LOCATION)) {
+                withTimeoutOrNull(7_000L) { precise.await() }?.let { return it }
+            }
+            withTimeoutOrNull(8_000L) { anyFix.await() }
+            return latest?.currentPoint(SystemClock.elapsedRealtime())
         } finally {
             clear()
         }
