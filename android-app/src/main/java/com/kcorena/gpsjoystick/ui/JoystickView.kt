@@ -165,6 +165,7 @@ class JoystickView @JvmOverloads constructor(
         if (opacity < 1f) saveLayerAlpha(-61f, -66f, 61f, 66f, (opacity * 255).roundToInt())
         scale(1f - progress * .35f + shape.coerceAtMost(0f) * .31f, 1f - shape * .42f)
         save()
+        if (moving) translate(wave.tickX, wave.tickY)
         repeat(48) { index ->
             val major = index % 12 == 0
             paint.color = if (major) 0xff105e50.toInt() else 0xff90b8ab.toInt()
@@ -174,8 +175,7 @@ class JoystickView @JvmOverloads constructor(
                 index % 4 == 0 -> -44f
                 else -> -47f
             }
-            val drift = if (moving) wave.offset((index * PI / 24).toFloat()) * .60f else 0f
-            drawLine(0f, -50f - drift, 0f, start - drift, paint)
+            drawLine(0f, -50f, 0f, start, paint)
             rotate(7.5f)
         }
         restore()

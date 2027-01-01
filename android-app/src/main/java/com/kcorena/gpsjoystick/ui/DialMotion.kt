@@ -31,11 +31,14 @@ private class Axis {
     val hub = Spring(12.4f, .245f, .012f)
     val glyph = Spring(11.6f, .264f, .012f)
     val disc = Spring(14.6f, .19f, .012f)
+    val ticks = Spring(13.7f, .33f, .012f)
     val arrow = Spring(14.1f, .244f, .012f)
-    val springs = arrayOf(pull, trail, hub, glyph, disc, arrow)
+    val springs = arrayOf(pull, trail, hub, glyph, disc, ticks, arrow)
     var inertia = 0f
 
     fun push(d: Float, dt: Float) {
+        ticks.x = (ticks.x - .065f * d).coerceIn(-9f, 9f)
+        ticks.v = (ticks.v - 2.8f * d).coerceIn(-126f, 126f)
         glyph.x = (glyph.x - .1f * d).coerceIn(-11f, 11f)
         glyph.v = (glyph.v - 2.65f * d).coerceIn(-130f, 130f)
         hub.x = (hub.x - .083f * d).coerceIn(-11f, 11f)
@@ -46,6 +49,7 @@ private class Axis {
     }
 
     fun coast() {
+        ticks.v = .32f * ticks.v + .61f * inertia
         glyph.v = .39f * glyph.v + .63f * inertia
         hub.v = .36f * hub.v + .68f * inertia
         disc.v = .58f * disc.v + inertia
@@ -152,10 +156,20 @@ internal class DialMotion {
         y.pull.target = dy * scale
     }
 
+    // Translate the entire tick ring once. A radial limit leaves room for
+    // the longest marks even on a diagonal stop at maximum compression.
+    private val tickScale: Float get() {
+        val distance = hypot(x.ticks.x, y.ticks.x)
+        return UNIT * 6.8f * tanh(distance / 8f) / max(.0001f, distance)
+    }
+    val tickX get() = x.ticks.x * tickScale
+    val tickY get() = y.ticks.x * tickScale
+
     fun offset(a: Float): Float {
         val wave = x.disc.x * (.6f * sin(a) + .5f * sin(3*a) - .28f * cos(2*a)) +
             y.disc.x * (-.6f * cos(a) - .5f * cos(3*a) - .28f * sin(2*a))
-        return UNIT * 11.6f * tanh(wave / 11.6f)
+        val oval = x.disc.x * cos(2*a) + y.disc.x * sin(2*a)
+        return UNIT * (1.95f * tanh(.065f * oval) + .38f * tanh(1.45f * tanh(wave / 11.6f)))
     }
 
     fun arrowTurn(a: Float) = 5f * tanh((cos(a)*x.arrow.x + sin(a)*y.arrow.x) / 5f)

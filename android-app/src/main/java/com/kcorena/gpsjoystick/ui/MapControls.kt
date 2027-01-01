@@ -2,13 +2,11 @@ package com.kcorena.gpsjoystick.ui
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -38,8 +36,6 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -52,7 +48,6 @@ import com.kcorena.gpsjoystick.domain.LocationState
 import com.kcorena.gpsjoystick.domain.GeoPoint
 import com.kcorena.gpsjoystick.location.DeliveryStatus
 import java.util.Locale
-import kotlin.math.roundToInt
 
 internal val Pine = Color(0xFF066553)
 internal val Ink = Color(0xFF103D33)
@@ -216,10 +211,8 @@ internal fun PlaceSearch(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SpeedRail(value: Float, change: (Double) -> Unit) {
-    val host = LocalView.current
     val measurer = rememberTextMeasurer(cacheSize = 10)
     val density = LocalDensity.current
     val style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum", fontSize = 26.sp,
@@ -228,44 +221,13 @@ private fun SpeedRail(value: Float, change: (Double) -> Unit) {
         val pixels = (1..10).maxOf { measurer.measure(String.format(Locale.US, "%.1f", it / 2.0), style).size.width }
         with(density) { pixels.toDp() + 4.dp }
     }
-    var lastStep by remember(value) { mutableIntStateOf((value * 2).roundToInt()) }
-    val interaction = remember { MutableInteractionSource() }
-    var depth by remember { mutableFloatStateOf(0f) }
-    val pressure = remember { ViewSpring { depth = it } }
-    DisposableEffect(pressure) { onDispose { pressure.reset() } }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(String.format(Locale.US, "%.1f", value), Modifier.width(numberWidth),
             color = Ink, style = style, maxLines = 1, softWrap = false,
             textAlign = androidx.compose.ui.text.style.TextAlign.End)
         Text(" m/s", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 7.dp))
         Spacer(Modifier.width(12.dp))
-        Slider(
-            value = value, valueRange = .5f..5f, steps = 8,
-            onValueChange = {
-                val step = (it * 2).roundToInt()
-                if (step != lastStep) {
-                    lastStep = step
-                    host.controlTick()
-                    change(step / 2.0)
-                }
-            },
-            interactionSource = interaction,
-            modifier = Modifier.weight(1f).feedbackOnTouch(host, pressure).semantics { contentDescription = "速度，米每秒" },
-            thumb = {
-                Box(Modifier.size(14.dp, 31.dp).padding(horizontal = 2.dp).graphicsLayer {
-                    scaleX = 1f + .035f * depth
-                    scaleY = 1f + .39f * depth
-                }.background(Ink, CircleShape))
-            },
-            track = { slider ->
-                val fraction = (slider.value - .5f) / 4.5f
-                Box(Modifier.fillMaxWidth().height(14.dp).graphicsLayer {
-                    scaleY = 1f - .22f * depth
-                }.background(Color(0xFFD9EAE2), CircleShape)) {
-                    Box(Modifier.fillMaxHeight().fillMaxWidth(fraction).background(Color(0xFF65C9A5), CircleShape))
-                }
-            },
-        )
+        SpeedSlider(value, change, Modifier.weight(1f))
     }
 }
 

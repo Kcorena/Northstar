@@ -24,6 +24,8 @@ Tap the diagonal arrows above the dial. Use **−** and **+** to change the size
 
 The white arrow shows the current heading. Only the green arc trails behind as you turn. [Compare all seven joystick prototypes](https://kcorena.github.io/Northstar-Motion/) in a browser.
 
+The tick marks sway together when you move the dial, leaving your heading unchanged. The speed slider moves in 0.5 m/s steps. Pull past either end and release to see the track spring back. Speed stays at the limit of 0.5 or 5.0 m/s.
+
 ### Repeating a route
 
 Start a route, then tap **循环设置** on the map. Enter a total from 1 to 999 or use the stepper. Each one-way traversal counts as one trip, including the current trip.
