@@ -56,6 +56,8 @@ import com.kcorena.gpsjoystick.data.ExportFormat
 import com.kcorena.gpsjoystick.data.SavedPoint
 import com.kcorena.gpsjoystick.data.SavedRoute
 import com.kcorena.gpsjoystick.location.DeliveryStatus
+import com.kcorena.gpsjoystick.location.DeviceLocator
+import com.kcorena.gpsjoystick.location.DevicePosition
 import com.kcorena.gpsjoystick.location.LocationPublishingService
 import com.kcorena.gpsjoystick.ui.NorthstarTheme
 import com.kcorena.gpsjoystick.ui.PointActionPanel
@@ -92,6 +94,7 @@ import com.kcorena.gpsjoystick.domain.cameraStep
 import com.kcorena.gpsjoystick.domain.mapBottomInset
 import com.kcorena.gpsjoystick.domain.mapFocusY
 import com.kcorena.gpsjoystick.domain.teleportZoom
+import com.kcorena.gpsjoystick.domain.MAX_MAP_ZOOM
 import com.kcorena.gpsjoystick.domain.visibleRoute
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.geometry.LatLngBounds
@@ -123,6 +126,55 @@ class MainActivity : ComponentActivity() {
     private var map: MapLibreMap? = null
     private lateinit var heading: HeadingView
     private var lastDisplay: LocationState? = null
+    private val locator by lazy { DeviceLocator(this) }
+    private var device by mutableStateOf(DevicePosition())
+    private var requestPermissionOnStop = false
+    private var centerOnFix = true
+    private val locationPermission = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) {
+        if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) showDevice()
+    }
+
+    private fun inDeviceMode() = !viewModel.state.value.simulationEnabled &&
+        viewModel.deliveryStatus.value == DeliveryStatus.Inactive
+
+    private fun returnToDevice() {
+        endLanding()
+        pendingMapPoint = null
+        centerOnFix = true
+        requestPermissionOnStop = true
+        if (inDeviceMode()) showDevice()
+        else viewModel.setSimulationEnabled(false)
+    }
+
+    private fun showDevice() {
+        if (!inDeviceMode()) return
+        val prompt = requestPermissionOnStop
+        requestPermissionOnStop = false
+        if (prompt && !locator.permitted()) {
+            locationPermission.launch(arrayOf(
+                android.Manifest.permission.ACCESS_COARSE_LOCATION,
+                android.Manifest.permission.ACCESS_FINE_LOCATION,
+            ))
+            return
+        }
+        locator.listen(viewModel.state.value.point) { fix ->
+            if (inDeviceMode()) {
+                device = fix
+                updateMapMarker(viewModel.state.value)
+            }
+        }
+    }
+
+    private fun startSimulation() {
+        locator.clear()
+        device = DevicePosition()
+        requestPermissionOnStop = false
+        centerOnFix = true
+        lastDisplay = null
+        viewModel.setSimulationEnabled(true)
+    }
     private var tracking = false
     private var routeSource: GeoJsonSource? = null
     private var pendingMapPoint by mutableStateOf<GeoPoint?>(null)
@@ -140,6 +192,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun previewPoint(point: GeoPoint, search: Boolean) {
+        centerOnFix = false
         pin(point)
         val id = selectionId
         pendingMapPoint = point
@@ -218,7 +271,7 @@ class MainActivity : ComponentActivity() {
         fun visible(p: android.graphics.PointF) =
             p.x >= 0 && p.x < mapView.width && p.y >= 0 && p.y < mapView.height
         val zoom = ready.cameraPosition.zoom
-        val finalZoom = teleportZoom(zoom, ready.maxZoomLevel, visible(previous) && visible(tip))
+        val finalZoom = teleportZoom(zoom, ready.maxZoomLevel, lastDisplay != null && visible(previous) && visible(tip))
 
         // Commit immediately. Only the presentation waits for the camera.
         landing = point
@@ -428,6 +481,8 @@ class MainActivity : ComponentActivity() {
                         mapView = mapView,
                         state = state,
                         deliveryStatus = deliveryStatus,
+                        device = device,
+                        onDevice = ::returnToDevice,
                         pendingMapPoint = pendingMapPoint,
                         pinnedPoint = pinnedPoint,
                         onToggleRoute = viewModel::toggleRoute,
@@ -455,7 +510,9 @@ class MainActivity : ComponentActivity() {
                         savedRoutes = savedRoutes,
                         overlayVisible = overlayVisible,
                         onSpeedChanged = viewModel::setSpeedMetersPerSecond,
-                        onSimulationEnabledChanged = viewModel::setSimulationEnabled,
+                        onSimulationEnabledChanged = { enabled ->
+                            if (enabled) startSimulation() else returnToDevice()
+                        },
                         onSearch = viewModel::searchPlaces,
                         onSuggest = viewModel::suggestPlaces,
                         onClear = viewModel::clearSearchResults,
@@ -565,6 +622,22 @@ class MainActivity : ComponentActivity() {
         setContentView(root)
 
         lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                try {
+                    viewModel.deliveryStatus.collect { status ->
+                        locator.clear()
+                        device = DevicePosition()
+                        if (status == DeliveryStatus.Inactive && inDeviceMode()) showDevice()
+                        else updateMapMarker(viewModel.state.value)
+                    }
+                } finally {
+                    locator.clear()
+                    device = DevicePosition()
+                    if (!viewModel.state.value.simulationEnabled) heading.visibility = android.view.View.INVISIBLE
+                }
+            }
+        }
+        lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch {
                     viewModel.state.collect(::updateMapMarker)
@@ -601,6 +674,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun setOverlayVisible(visible: Boolean) {
+        if (!viewModel.state.value.simulationEnabled) return
         startForegroundService(
             Intent(this, LocationPublishingService::class.java).apply {
                 action = if (visible) {
@@ -615,10 +689,14 @@ class MainActivity : ComponentActivity() {
     private fun configureMap() {
         mapView.getMapAsync { readyMap ->
             map = readyMap
+            readyMap.setMaxZoomPreference(MAX_MAP_ZOOM)
             readyMap.uiSettings.isRotateGesturesEnabled = false
             readyMap.uiSettings.isTiltGesturesEnabled = false
             readyMap.addOnCameraMoveStartedListener { reason ->
-                if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) endLanding()
+                if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) {
+                    endLanding()
+                    centerOnFix = false
+                }
             }
             readyMap.addOnCameraMoveListener { positionHeading() }
             readyMap.addOnCameraIdleListener { positionHeading() }
@@ -726,7 +804,7 @@ class MainActivity : ComponentActivity() {
             heading.translationX = 0f
             heading.translationY = mapFocusY(mapView.height) - mapView.height / 2f
         } else {
-            val point = landing ?: viewModel.state.value.point
+            val point = landing ?: if (inDeviceMode()) device.point ?: return else viewModel.state.value.point
             val screen = ready.projection.toScreenLocation(LatLng(point.latitude, point.longitude))
             heading.translationX = screen.x - mapView.width / 2f
             heading.translationY = screen.y - mapView.height / 2f
@@ -736,14 +814,29 @@ class MainActivity : ComponentActivity() {
     private fun updateMapMarker(state: LocationState) {
         val ready = map ?: return
         if (routeSource == null) return
+        if (!state.simulationEnabled || viewModel.deliveryStatus.value == DeliveryStatus.Stopping) {
+            setTracking(false)
+            lastDisplay = null
+            val fix = device.point.takeIf { inDeviceMode() }
+            if (fix == null) {
+                heading.visibility = android.view.View.INVISIBLE
+            } else {
+                heading.display(true, device.bearing)
+                if (centerOnFix && pendingMapPoint == null && multiPointDraft.isEmpty() && routePreview == null) {
+                    centerOnFix = false
+                    jumpTo(LatLng(fix.latitude, fix.longitude), 16.0)
+                }
+            }
+            positionHeading()
+            return
+        }
         if (landing != null) {
             heading.rotation = state.bearingDegrees.toFloat()
             return
         }
         val browsing = routePreview != null || pendingMapPoint != null || multiPointDraft.isNotEmpty()
         val step = cameraStep(lastDisplay, state, browsing, tracking)
-        heading.visibility = android.view.View.VISIBLE
-        heading.rotation = state.bearingDegrees.toFloat()
+        heading.display(false, state.bearingDegrees.toFloat())
         when (step) {
             CameraStep.BROWSE -> setTracking(false)
             CameraStep.CENTER -> centerCurrent()
@@ -859,6 +952,8 @@ private fun NorthstarScreen(
     mapView: MapView,
     state: LocationState,
     deliveryStatus: DeliveryStatus,
+    device: DevicePosition,
+    onDevice: () -> Unit,
     pendingMapPoint: GeoPoint?,
     pinnedPoint: GeoPoint?,
     onToggleRoute: () -> Unit,
@@ -910,18 +1005,36 @@ private fun NorthstarScreen(
     onToggleOverlay: () -> Unit,
     onDismissRouteAction: () -> Unit,
 ) {
+    val busy = deliveryStatus == DeliveryStatus.Stopping || deliveryStatus is DeliveryStatus.StopFailed
+    var pendingStart by remember { mutableStateOf<(() -> Unit)?>(null) }
+    fun withSimulation(action: () -> Unit) {
+        if (busy) return
+        if (state.simulationEnabled) action() else pendingStart = action
+    }
+    pendingStart?.let { action ->
+        NorthstarDialog(R.drawable.ic_dial, "启动虚拟定位？", { pendingStart = null },
+            "启动并继续", {
+                pendingStart = null
+                if (!busy) {
+                    onSimulationEnabledChanged(true)
+                    action()
+                }
+            }) {
+            Text("这项操作需要虚拟定位，其他应用也可能读取到虚拟位置。")
+        }
+    }
     var teleportTarget by remember { mutableStateOf<GeoPoint?>(null) }
     val libraryState = rememberSaveableStateHolder()
     var confirmStart by remember(preview) { mutableStateOf(false) }
     teleportTarget?.let { target ->
         com.kcorena.gpsjoystick.ui.TeleportDialog(
             state.point, target, activeRoute.isNotEmpty(), { teleportTarget = null },
-        ) { teleportTarget = null; onTeleport(target) }
+        ) { teleportTarget = null; withSimulation { onTeleport(target) } }
     }
     if (confirmStart && preview != null) {
         NorthstarDialog(
             R.drawable.ic_course, "前往路线起点？", { confirmStart = false },
-            "传送并开始", { confirmStart = false; onUseSavedRoute(preview) },
+            "传送并开始", { confirmStart = false; withSimulation { onUseSavedRoute(preview) } },
         ) {
             Text("将传送到「${preview.name}」的起点并开始行走。走法为${preview.plan.label}。")
             if (activeRoute.isNotEmpty()) Text("这会结束当前路线。")
@@ -963,6 +1076,8 @@ private fun NorthstarScreen(
             if (multiPointDraft.isEmpty() && pendingMapPoint == null) StatusCard(
                 state = state,
                 deliveryStatus = deliveryStatus,
+                device = device,
+                onDevice = onDevice,
                 onSpeedChanged = onSpeedChanged,
                 onSimulationEnabledChanged = onSimulationEnabledChanged,
                 overlayVisible = overlayVisible,
@@ -982,6 +1097,9 @@ private fun NorthstarScreen(
             )
             MapUtilityButtons(
                 onFocusCurrent = onFocusCurrent,
+                virtual = state.simulationEnabled,
+                busy = busy,
+                onDevice = onDevice,
                 currentPoint = state.point,
                 pinnedPoint = pinnedPoint.takeIf { multiPointDraft.isEmpty() },
                 onFocusPin = onFocusPin,
@@ -992,7 +1110,7 @@ private fun NorthstarScreen(
             if (multiPointDraft.isNotEmpty()) {
                 MultiPointBar(
                     points = multiPointDraft,
-                    onStart = onMultiStart,
+                    onStart = { withSimulation(onMultiStart) },
                     onSave = {
                         favoriteDraft = FavoriteDraft.Route(
                             suggestedName = "路线 ${multiPointDraft.size - 1} 段",
@@ -1011,7 +1129,7 @@ private fun NorthstarScreen(
                     point = point,
                     onDismiss = onDismissPoint,
                     onTeleport = { teleportTarget = point },
-                    onDirect = { onStartDirectRoute(point) },
+                    onDirect = { withSimulation { onStartDirectRoute(point) } },
                     onMulti = { onBeginMultiPoint(point) },
                     onFavorite = {
                         favoriteDraft = FavoriteDraft.Point(

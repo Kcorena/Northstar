@@ -76,8 +76,8 @@ object RootLocationDaemonMain {
 
                 if (!state.simulationEnabled) break
                 if (!providersPrepared) {
-                    RootLocationCommands.prepare.forEach(::requireCommandSuccess)
                     providersPrepared = true
+                    RootLocationCommands.prepare.forEach(::requireCommandSuccess)
                 }
 
                 val nowElapsed = SystemClock.elapsedRealtimeNanos()
@@ -108,7 +108,10 @@ object RootLocationDaemonMain {
             errorFile.writeText(error.message ?: error.javaClass.simpleName)
         } finally {
             if (providersPrepared) {
-                RootLocationCommands.stop.forEach { runCommand(it) }
+                val failed = RootLocationCommands.stop.map { command ->
+                    runCatching { runCommand(command).exitCode == 0 }.getOrDefault(false)
+                }.any { !it }
+                if (failed && errorFile.readText().isBlank()) errorFile.writeText("模拟定位源清理失败")
             }
             state = state.copy(simulationEnabled = false, running = false)
             stateFile.writeText(DaemonSnapshot.from(state, appliedControlGeneration).encode())

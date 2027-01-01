@@ -49,6 +49,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var searchJob: Job? = null
 
     fun setSimulationEnabled(enabled: Boolean) {
+        if (deliveryStatus.value == DeliveryStatus.Stopping) return
+        if (enabled && deliveryStatus.value is DeliveryStatus.StopFailed) return
+        app.rememberMode(if (enabled) SessionMode.ON else SessionMode.STOPPING)
         val intent = Intent(app, LocationPublishingService::class.java).apply {
             action = if (enabled) {
                 LocationPublishingService.ACTION_START
@@ -61,6 +64,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             app.updateDeliveryStatus(DeliveryStatus.Starting)
             app.startForegroundService(intent)
         } else {
+            app.updateDeliveryStatus(DeliveryStatus.Stopping)
             if (activeRoute.value.isNotEmpty()) cancelRoute()
             app.startService(intent)
         }
@@ -68,6 +72,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun beginVirtualSession() {
         if (!app.beginSessionInitialization()) return
+        when (app.sessionMode) {
+            SessionMode.OFF -> return
+            SessionMode.STOPPING -> { setSimulationEnabled(false); return }
+            SessionMode.FAILED -> {
+                app.updateDeliveryStatus(DeliveryStatus.StopFailed("上次未能确认停止，请重试"))
+                return
+            }
+            SessionMode.ON -> Unit
+        }
         cancelRoute()
         controller.setRunning(false)
         controller.setSpeedMetersPerSecond(state.value.configuredSpeedMetersPerSecond)
@@ -106,7 +119,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun startRoute(waypoints: List<GeoPoint>, plan: WalkPlan = WalkPlan()) {
         if (waypoints.isEmpty()) return
-        if (!state.value.simulationEnabled) setSimulationEnabled(true)
+        if (!state.value.simulationEnabled || app.sessionMode != SessionMode.ON) return
         app.startRoute(waypoints, plan)
     }
 
@@ -198,7 +211,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun exportLibraryBackup(format: com.kcorena.gpsjoystick.data.ExportFormat): ByteArray = library.exportBackup(format)
 
     fun useSavedRoute(saved: SavedRoute) {
-        if (saved.points.size < 2) return
+        if (saved.points.size < 2 || !state.value.simulationEnabled || app.sessionMode != SessionMode.ON) return
         selectPoint(saved.points.first())
         startRoute(saved.points.drop(1), saved.plan)
     }

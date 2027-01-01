@@ -9,6 +9,7 @@ import android.os.IBinder
 import com.kcorena.gpsjoystick.MainActivity
 import com.kcorena.gpsjoystick.NorthstarApplication
 import com.kcorena.gpsjoystick.R
+import com.kcorena.gpsjoystick.SessionMode
 import com.kcorena.gpsjoystick.ui.JoystickOverlayController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CancellationException
@@ -53,13 +54,17 @@ class LocationPublishingService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP || app.sessionMode == SessionMode.STOPPING) {
+            requestExplicitStop()
+            return START_NOT_STICKY
+        }
+        if (explicitStop || app.sessionMode != SessionMode.ON) {
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
         when (intent?.action) {
             ACTION_START, ACTION_SHOW_OVERLAY -> overlay.show()
             ACTION_HIDE_OVERLAY -> overlay.hide()
-        }
-        if (intent?.action == ACTION_STOP) {
-            requestExplicitStop()
-            return START_NOT_STICKY
         }
         if (synchronizationJob?.isActive != true && !explicitStop) {
             app.controller.setSimulationEnabled(true)
@@ -151,17 +156,28 @@ class LocationPublishingService : Service() {
     private fun requestExplicitStop() {
         if (explicitStop) return
         explicitStop = true
+        overlay.hide()
+        app.updateDeliveryStatus(DeliveryStatus.Stopping)
         synchronizationJob?.cancel()
         app.controller.setSimulationEnabled(false)
         serviceScope.launch {
             synchronizationJob?.join()
-            daemon.stop()
-            daemon.readSnapshot()?.let {
-                app.controller.applyAuthoritativeState(it.toLocationState(), includeControls = true)
+            val result = try {
+                daemon.stop()
+                app.rememberMode(SessionMode.OFF)
+                DeliveryStatus.Inactive
+            } catch (e: Exception) {
+                app.rememberMode(SessionMode.FAILED)
+                DeliveryStatus.StopFailed((e as? RootCommandException)?.message ?: "无法确认定位源已恢复，请重试")
+            } finally {
+                daemon.disconnect()
             }
-            app.controller.setExternalAuthority(false)
-            app.updateDeliveryStatus(DeliveryStatus.Inactive)
-            stopSelf()
+            withContext(Dispatchers.Main.immediate) {
+                app.controller.setExternalAuthority(false)
+                app.controller.setSimulationEnabled(false)
+                stopSelf()
+                app.updateDeliveryStatus(result)
+            }
         }
     }
 

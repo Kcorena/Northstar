@@ -16,7 +16,7 @@ Local UI simulation using sample data from Sydney, Australia. The map is a stati
 
 ## Getting started
 
-Install the APK from [Releases](https://github.com/Kcorena/Northstar/releases/latest) and grant root access. On launch, Northstar tries to start a paused session at the last saved position. Allow it to display over other apps to use the floating joystick.
+Install the APK from [Releases](https://github.com/Kcorena/Northstar/releases/latest) and grant root access. The first session starts paused. Once you stop fake GPS, it stays off when you reopen Northstar. Allow it to display over other apps to use the floating joystick.
 
 | To… | In the app |
 | --- | --- |
@@ -24,7 +24,7 @@ Install the APK from [Releases](https://github.com/Kcorena/Northstar/releases/la
 | Steer by hand | Turn the outer ring to aim the white arrow. Tap the center to start or pause. The map screen has a speed slider from 0.5 to 5.0 m/s in 0.5 m/s steps. |
 | Walk to a point | Pick a destination and tap **两点直达** (Go straight there) to walk from your current virtual position. |
 | Add stops | Pick the first stop and tap **多点规划** (Plan a route). Tap the map or search to add more points. Use **撤销** to undo and **开始** to start. |
-| Restore normal location updates | Return to the map and tap **停止虚拟定位** (Stop fake GPS). |
+| Stop fake GPS | Tap **停止虚拟定位** or confirm the blue button on the right. A fresh device fix appears as a blue dot with a heading when available. |
 
 > Other apps may receive the virtual location. Pausing holds your position. Hiding the joystick only hides the controls.
 
@@ -50,7 +50,7 @@ Tap the joystick center to pause or resume a route. The ring stays locked even w
 
 ### Places and saved routes
 
-- **Drop a pin.** Tapping the map leaves the view in place. Search results and saved places center the pin in the space above the bottom panel. When you confirm a teleport, the pin settles into a dot at that same center. If both positions were on screen, the map then zooms all the way in. The same center is used while moving.
+- **Drop a pin.** Tapping the map leaves the view in place. Search results and saved places center the pin in the space above the bottom panel. When you confirm a teleport, the pin settles into a dot at that same center. If both positions were on screen, the map zooms in while keeping nearby streets in view. The same center is used while moving.
 - **Recenter the map.** The pin and crosshair buttons center the map on your selection and your virtual position respectively. Neither changes your location.
 - **Save a place or route.** Tap the star to save, then the bookmark beside search to open your library. Expand a row to rename a place (**重命名**) or edit a route’s name and repeat settings (**编辑**).
 - **Preview a route.** Tap a saved route to see its one-way distance, point count and repeat settings. Your current walk continues. Tap the crosshair to fit the route, **返回收藏** to return to the list or × to return to the map. To switch routes, tap **开始路线** and confirm **传送并开始** (Teleport and start).
@@ -65,7 +65,8 @@ Northstar previews the counts before import, skips duplicates and saves each seg
 
 - The package ID is `com.kcorena.gpsjoystick`. Public releases have a dedicated signing key. If a local test build uses the same package ID, export your library first. Android cannot install an update signed with a different key.
 - The map needs an internet connection. [MapLibre](https://maplibre.org/) renders the Positron basemap from [OpenFreeMap](https://openfreemap.org/), with data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). Typing matches saved places immediately. After a 220 ms pause, Android’s geocoder supplies suggestions where available and may send the query over the network. The keyboard search key submits a separate search to [Nominatim](https://nominatim.openstreetmap.org/). Coordinates are parsed locally.
-- Northstar uses root to start the location service and overlay permission to show the joystick. As of 0.3.10, it no longer requests Android’s approximate or precise location permissions.
+- Northstar uses root to start and stop fake GPS and overlay permission to show the joystick. Showing your device position requires optional foreground location access. Precise access also allows satellite fixes. Device fixes are kept out of simulated routes and favorites. Viewing the area requests the corresponding map tiles.
+- Northstar checks the system mock providers on stop. Other apps may still show an old position. If the phone keeps reporting the last simulated point, Northstar waits for a new fix. The blue dot shows a device reading and cannot confirm that other apps have updated.
 
 ## Roadmap
 

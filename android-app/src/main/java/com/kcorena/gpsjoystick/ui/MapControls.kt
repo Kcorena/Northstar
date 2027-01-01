@@ -49,6 +49,9 @@ import com.kcorena.gpsjoystick.domain.GeoPoint
 import com.kcorena.gpsjoystick.location.DeliveryStatus
 import java.util.Locale
 
+import com.kcorena.gpsjoystick.location.DevicePosition
+
+internal val DeviceBlue = Color(0xFF276FCC)
 internal val Pine = Color(0xFF066553)
 internal val Ink = Color(0xFF103D33)
 internal val Muted = Color(0xFF506D64)
@@ -77,7 +80,17 @@ internal fun MapUtilityButtons(
     currentPoint: GeoPoint,
     pinnedPoint: GeoPoint?,
     onFocusPin: (GeoPoint) -> Unit,
+    virtual: Boolean,
+    busy: Boolean,
+    onDevice: () -> Unit,
 ) {
+    var restoring by rememberSaveable { mutableStateOf(false) }
+    if (restoring) {
+        NorthstarDialog(
+            R.drawable.ic_real_position, "回到真实位置？", { restoring = false },
+            "停止并返回", { restoring = false; onDevice() },
+        ) { Text("停止虚拟定位和当前路线，使用手机新获取的位置。") }
+    }
     var focusing by rememberSaveable { mutableStateOf(false) }
     var viewingPin by rememberSaveable(pinnedPoint) { mutableStateOf(false) }
     if (viewingPin && pinnedPoint != null) {
@@ -89,7 +102,7 @@ internal fun MapUtilityButtons(
             Coordinates(pinnedPoint)
         }
     }
-    if (focusing) {
+    if (focusing && virtual) {
         NorthstarDialog(
             R.drawable.ic_focus, "回到虚拟位置？", { focusing = false },
             "回到当前位置", { focusing = false; onFocusCurrent() },
@@ -102,7 +115,11 @@ internal fun MapUtilityButtons(
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             ToolIcon(R.drawable.ic_pin_target, "查看图钉位置", { viewingPin = true }, enabled = pinnedPoint != null)
             HorizontalDivider(Modifier.width(22.dp))
-            ToolIcon(R.drawable.ic_focus, "回到当前虚拟位置", { focusing = true })
+            ToolIcon(R.drawable.ic_focus, "回到当前虚拟位置", { focusing = true }, enabled = virtual && !busy)
+            HorizontalDivider(Modifier.width(22.dp))
+            ToolIcon(R.drawable.ic_real_position, "回到真实位置", {
+                if (virtual) restoring = true else onDevice()
+            }, tint = DeviceBlue, enabled = !busy)
         }
     }
 }
@@ -228,13 +245,22 @@ internal fun StatusCard(
     onSaveRoute: () -> Unit = {},
     onToggleRoute: () -> Unit = {},
     onEndRoute: () -> Unit = {},
+    device: DevicePosition = DevicePosition(),
+    onDevice: () -> Unit = {},
 ) {
     val host = LocalView.current
     val compact = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 520
     var expanded by rememberSaveable(compact) { mutableStateOf(!compact) }
     val enabled = state.simulationEnabled
-    val angle = JoystickMath.displayDegrees(state.bearingDegrees)
+    val stopping = deliveryStatus == DeliveryStatus.Stopping
+    val failed = deliveryStatus is DeliveryStatus.StopFailed
+    val real = !enabled && deliveryStatus == DeliveryStatus.Inactive
+    val angle = JoystickMath.displayDegrees(if (real) device.bearing?.toDouble() ?: 0.0 else state.bearingDegrees)
+    val point = if (real) device.point else state.point.takeIf { enabled && !stopping && !failed }
     val status = when {
+        stopping -> "正在停止虚拟定位"
+        failed -> "停止未确认"
+        real -> device.message
         deliveryStatus is DeliveryStatus.Error -> "定位异常"
         deliveryStatus is DeliveryStatus.Starting -> "连接中"
         !enabled -> "定位已关闭"
@@ -242,7 +268,8 @@ internal fun StatusCard(
         else -> "已暂停"
     }
     val statusColor by animateColorAsState(
-        if (deliveryStatus is DeliveryStatus.Error) Color(0xFFAC432F) else if (state.running) Pine else Muted,
+        if (deliveryStatus is DeliveryStatus.Error || failed) Color(0xFFAC432F)
+        else if (real) DeviceBlue else if (state.running) Pine else Muted,
         tween(140), label = "Session status",
     )
     Surface(modifier.widthIn(max = 530.dp).fillMaxWidth(), RoundedCornerShape(28.dp), Mist, shadowElevation = 6.dp) {
@@ -273,13 +300,16 @@ internal fun StatusCard(
                                 }
                             }
                             Text(
-                                String.format(Locale.US, "%.5f, %.5f", state.point.latitude, state.point.longitude),
+                                point?.let { String.format(Locale.US, "%.5f, %.5f", it.latitude, it.longitude) }
+                                    ?: if (real) "虚拟定位已关闭" else "正在核实定位状态",
                                 style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                                 color = Muted,
                             )
                         }
-                        Icon(painterResource(R.drawable.ic_course), null, Modifier.rotate(angle.toFloat()), tint = Pine)
-                        Text(String.format(Locale.US, " %03d°", angle), fontSize = 21.sp, fontWeight = FontWeight.Medium, color = Ink)
+                        if (point != null && (!real || device.bearing != null)) {
+                            Icon(painterResource(R.drawable.ic_course), null, Modifier.rotate(angle.toFloat()), tint = statusColor)
+                            Text(String.format(Locale.US, " %03d°", angle), fontSize = 21.sp, fontWeight = FontWeight.Medium, color = Ink)
+                        }
                     }
                 }
             }
@@ -291,8 +321,13 @@ internal fun StatusCard(
                     RouteActions(state.running, onToggleRoute, onEndRoute)
                 }
             }
-            if (deliveryStatus is DeliveryStatus.Error) {
-                Text(deliveryStatus.message, Modifier.padding(horizontal = 18.dp, vertical = 4.dp),
+            val error = when (deliveryStatus) {
+                is DeliveryStatus.StopFailed -> deliveryStatus.message
+                is DeliveryStatus.Error -> deliveryStatus.message
+                else -> null
+            }
+            if (error != null) {
+                Text(error, Modifier.padding(horizontal = 18.dp, vertical = 4.dp),
                     color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }
             AnimatedVisibility(
@@ -301,13 +336,21 @@ internal fun StatusCard(
                 exit = shrinkVertically(tween(160), shrinkTowards = Alignment.Bottom),
             ) {
                 Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 15.dp)) {
-                    SpeedRail(state.configuredSpeedMetersPerSecond.toFloat().coerceIn(.5f, 5f), onSpeedChanged)
+                    if (enabled && !stopping) SpeedRail(state.configuredSpeedMetersPerSecond.toFloat().coerceIn(.5f, 5f), onSpeedChanged)
                     Spacer(Modifier.height(6.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         val surface by animateColorAsState(
                             if (overlayVisible) Color(0xFFBAEAD6) else Color(0xFFE6F2EB), tween(150), label = "Joystick",
                         )
-                        ActionButton(
+                        if (real) {
+                            ActionButton(onDevice, Modifier.weight(1f).heightIn(min = 48.dp),
+                                color = Color(0xFFE1EEFD), ink = DeviceBlue,
+                                contentPadding = PaddingValues(horizontal = 6.dp)) {
+                                Icon(painterResource(R.drawable.ic_real_position), null, Modifier.size(18.dp))
+                                Spacer(Modifier.width(5.dp))
+                                Text("真实位置")
+                            }
+                        } else if (enabled && !stopping && !failed) ActionButton(
                             onClick = onToggleOverlay, modifier = Modifier.weight(1f).feedbackOnTouch(host).heightIn(min = 48.dp),
                             color = surface, ink = Ink,
                             contentPadding = PaddingValues(horizontal = 6.dp),
@@ -317,10 +360,18 @@ internal fun StatusCard(
                             Text(if (overlayVisible) "收起摇杆" else "开启摇杆")
                         }
                         ActionButton(
-                            onClick = { onSimulationEnabledChanged(!enabled) },
+                            onClick = { onSimulationEnabledChanged(!enabled && !failed) },
+                            enabled = !stopping,
                             modifier = Modifier.weight(1.16f).heightIn(min = 48.dp),
                             contentPadding = PaddingValues(horizontal = 6.dp),
-                        ) { Text(if (enabled) "停止虚拟定位" else "启动虚拟定位") }
+                        ) {
+                            Text(when {
+                                stopping -> "正在停止…"
+                                failed -> "重试停止"
+                                enabled -> "停止虚拟定位"
+                                else -> "启动虚拟定位"
+                            })
+                        }
                     }
                 }
             }

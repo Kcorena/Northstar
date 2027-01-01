@@ -111,29 +111,24 @@ class RootDaemonClient(context: Context) {
             ?: LocationState(point = com.kcorena.gpsjoystick.domain.GeoPoint(0.0, 0.0))
         updateControls(current.withSimulationEnabled(false))
 
-        repeat(15) {
-            if (storage.pidFile.readText().trim().isEmpty()) {
-                disconnect()
-                return
-            }
+        for (attempt in 1..25) {
+            if (storage.pidFile.readText().isBlank()) break
             Thread.sleep(100L)
         }
 
         val session = rootSession ?: openRootSession().also { rootSession = it }
-        RootLocationCommands.stop.forEach { command ->
-            try {
-                session.execute(command)
-            } catch (_: Exception) {
-                // The daemon may already have removed the providers.
-            }
+        val pid = storage.pidFile.readText().trim().toIntOrNull()
+        if (pid != null && pid > 1) {
+            // Never signal a recycled PID. A late daemon is asked to stop again
+            // via the control file on retry.
+            val alive = session.execute("kill -0 $pid 2>/dev/null")
+            if (alive.exitCode == 0) throw RootCommandException("定位进程暂未退出，请重试")
+            storage.pidFile.writeText("")
         }
-        val pidPath = shellQuote(storage.pidFile.absolutePath)
-        session.execute("if [ -s $pidPath ]; then kill \"\$(cat $pidPath)\" 2>/dev/null || true; fi")
-        storage.pidFile.writeText("")
-        storage.writeSnapshot(
-            DaemonSnapshot.from(current.withSimulationEnabled(false), latestControlGeneration),
-        )
-        disconnect()
+        verifyProviders(session::execute)
+        val last = readSnapshot()?.toLocationState() ?: current
+        storage.writeSnapshot(DaemonSnapshot.from(last.withSimulationEnabled(false), latestControlGeneration))
+        storage.clearError()
     }
 
     fun recordFailedStart(state: LocationState) {

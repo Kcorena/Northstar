@@ -32,8 +32,9 @@ class MapControlsTest {
     @Test
     fun onlySharedViewportTeleportsZoomIn() {
         assertEquals(15.5, teleportZoom(15.5, 22.0, false), 0.0)
-        assertEquals(22.0, teleportZoom(15.5, 22.0, true), 0.0)
-        assertEquals(22.0, teleportZoom(22.0, 22.0, true), 0.0)
+        assertEquals(17.5, teleportZoom(15.5, 22.0, true), 0.0)
+        assertEquals(16.5, teleportZoom(15.5, 16.5, true), 0.0)
+        assertEquals(18.5, teleportZoom(18.5, 19.0, true), 0.0)
     }
 
     @Test

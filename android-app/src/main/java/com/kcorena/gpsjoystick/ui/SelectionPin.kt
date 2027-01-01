@@ -110,6 +110,21 @@ internal class HeadingView(context: Context) : View(context) {
         0f, 0f, 68f, intArrayOf(0xCA087960.toInt(), 0x70099978, 0x00099978),
         floatArrayOf(0f, .46f, 1f), Shader.TileMode.CLAMP,
     )
+    private val blueCone = RadialGradient(
+        0f, 0f, 68f, intArrayOf(0xCA2267BF.toInt(), 0x703388E4, 0x003388E4),
+        floatArrayOf(0f, .46f, 1f), Shader.TileMode.CLAMP,
+    )
+    private var real = false
+    private var hasDirection = true
+
+    fun display(device: Boolean, bearing: Float?) {
+        real = device
+        hasDirection = bearing != null
+        rotation = bearing ?: 0f
+        visibility = VISIBLE
+        invalidate()
+    }
+
     private val arrow = Path().apply {
         moveTo(-5.5f, -16.5f)
         lineTo(0f, -22f)
@@ -125,19 +140,21 @@ internal class HeadingView(context: Context) : View(context) {
         translate(this@HeadingView.width / 2f, this@HeadingView.height / 2f)
         scale(this@HeadingView.width / 140f, this@HeadingView.height / 140f)
         ink.style = Paint.Style.FILL
-        ink.shader = cone
+        val color = if (real) 0xFF276FCC.toInt() else dialGreen
+        ink.shader = if (real) blueCone else cone
         // Feather both edges of the sector without a software blur pass.
-        for (i in 0..8) {
+        if (hasDirection) for (i in 0..8) {
             ink.alpha = 35
             drawArc(-68f, -68f, 68f, 68f, -114f - i * 2, 48f + i * 4, true, ink)
         }
         ink.shader = null
-        ink.color = 0x26065545
+        ink.color = if (real) 0x26276FCC else 0x26065545
         drawCircle(0f, 0f, 17f, ink)
         ink.color = mistWhite
         drawCircle(0f, 0f, 11f, ink)
-        ink.color = dialGreen
+        ink.color = color
         drawCircle(0f, 0f, 8f, ink)
+        if (!hasDirection) return@with
         ink.style = Paint.Style.STROKE
         ink.strokeCap = Paint.Cap.ROUND
         ink.strokeJoin = Paint.Join.ROUND
@@ -145,7 +162,7 @@ internal class HeadingView(context: Context) : View(context) {
         ink.color = 0xD9FFFFFF.toInt()
         drawPath(arrow, ink)
         ink.strokeWidth = 2.5f
-        ink.color = dialGreen
+        ink.color = color
         drawPath(arrow, ink)
     }
 }

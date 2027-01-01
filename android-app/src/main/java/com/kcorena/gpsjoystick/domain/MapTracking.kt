@@ -7,8 +7,11 @@ internal enum class CameraStep { BROWSE, CENTER, TRACK, HOLD }
 internal fun mapBottomInset(height: Int) = height * .25
 internal fun mapFocusY(height: Int) = ((height - mapBottomInset(height)) / 2).toFloat()
 
+// At the renderer's maximum a single street or building can fill the screen.
+// Stop the automatic move at street scale. Keep a closer manual zoom intact.
+internal const val MAX_MAP_ZOOM = 19.0
 internal fun teleportZoom(current: Double, maximum: Double, bothVisible: Boolean) =
-    if (bothVisible) maximum else current
+    if (bothVisible) maxOf(current, minOf(17.5, maximum)) else current
 
 // A preview overlays the current session. Closing it reveals the latest
 // active route or the unfinished draft, not a snapshot from when it opened.

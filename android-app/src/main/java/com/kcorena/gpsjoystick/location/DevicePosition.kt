@@ -1,0 +1,141 @@
+package com.kcorena.gpsjoystick.location
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.Context
+import android.content.pm.PackageManager
+import android.location.Location
+import android.location.LocationManager
+import android.location.OnNmeaMessageListener
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import androidx.core.location.LocationCompat
+import androidx.core.location.LocationListenerCompat
+import com.kcorena.gpsjoystick.domain.GeoPoint
+
+internal data class DevicePosition(
+    val point: GeoPoint? = null,
+    val bearing: Float? = null,
+    val message: String = "等待真实定位",
+)
+
+internal fun isFreshFix(mock: Boolean, measured: Long, since: Long, now: Long): Boolean =
+    !mock && measured >= since && now - measured in 0L..15_000_000_000L
+
+/** Foreground-only. Never copy device coordinates into the simulation controller. */
+internal class DeviceLocator(private val context: Context) {
+    private val manager = context.getSystemService(LocationManager::class.java)
+    private val handler = Handler(Looper.getMainLooper())
+    private var active: LocationListenerCompat? = null
+    private var satellite: OnNmeaMessageListener? = null
+    private var expiry: Runnable? = null
+
+    private fun allowed(permission: String) =
+        context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+
+    fun permitted() = allowed(Manifest.permission.ACCESS_COARSE_LOCATION) ||
+        allowed(Manifest.permission.ACCESS_FINE_LOCATION)
+
+    fun clear() {
+        expiry?.let { handler.removeCallbacks(it) }
+        expiry = null
+        active?.let { manager.removeUpdates(it) }
+        active = null
+        satellite?.let { manager.removeNmeaListener(it) }
+        satellite = null
+    }
+
+    @SuppressLint("MissingPermission")
+    fun listen(lastVirtual: GeoPoint, report: (DevicePosition) -> Unit) {
+        clear()
+        if (!permitted()) return report(DevicePosition(message = "未授权显示真实位置"))
+        if (!manager.isLocationEnabled) return report(DevicePosition(message = "系统定位未开启"))
+        val since = SystemClock.elapsedRealtimeNanos()
+        val sinceWall = System.currentTimeMillis()
+        var lastFix = 0L
+        var lastGps = 0L
+        var lastSatellite = 0L
+        var repeated = false
+        val timeout = Runnable {
+            report(DevicePosition(message = if (repeated) "仍收到上次虚拟位置" else "未收到新的真实位置"))
+        }
+        fun accept(position: DevicePosition) {
+            repeated = false
+            report(position)
+            handler.removeCallbacks(timeout)
+            handler.postDelayed(timeout, 30_000L)
+        }
+        expiry = timeout
+        val listener = object : LocationListenerCompat {
+            override fun onLocationChanged(location: Location) {
+                if (active !== this) return
+                val stamp = location.elapsedRealtimeNanos
+                val now = SystemClock.elapsedRealtimeNanos()
+                if (!isFreshFix(LocationCompat.isMock(location), stamp, since, now) || stamp <= lastFix) return
+                if (lastSatellite != 0L && now - lastSatellite < 8_000_000_000L) return
+                val point = runCatching { GeoPoint(location.latitude, location.longitude) }.getOrNull() ?: return
+                if (repeatsSimulation(point, lastVirtual, location.accuracy)) {
+                    if (!repeated && lastFix == 0L && lastSatellite == 0L) {
+                        report(DevicePosition(message = "已过滤上次虚拟位置"))
+                    }
+                    repeated = true
+                    return
+                }
+                if (location.provider == LocationManager.GPS_PROVIDER) lastGps = stamp
+                else if (lastGps != 0L && stamp - lastGps < 8_000_000_000L) return
+                lastFix = stamp
+                val course = location.bearing.takeIf {
+                    location.hasBearing() && it.isFinite() && (!location.hasSpeed() || location.speed > .4f)
+                }
+                accept(DevicePosition(point, course, "系统定位"))
+            }
+
+            override fun onProviderDisabled(provider: String) {
+                if (active === this && !manager.isLocationEnabled) {
+                    handler.removeCallbacks(timeout)
+                    report(DevicePosition(message = "系统定位未开启"))
+                }
+            }
+        }
+        active = listener
+        val sources = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
+        var listening = false
+        for (source in sources) {
+            if (source == LocationManager.GPS_PROVIDER && !allowed(Manifest.permission.ACCESS_FINE_LOCATION)) continue
+            if (!manager.isProviderEnabled(source)) continue
+            try {
+                manager.requestLocationUpdates(source, 1500L, 0f, listener, Looper.getMainLooper())
+                listening = true
+            } catch (_: SecurityException) {
+                continue
+            } catch (_: IllegalArgumentException) {
+                continue
+            }
+        }
+        if (!listening) {
+            clear()
+            return report(DevicePosition(message = "没有可用的真实定位源"))
+        }
+        if (allowed(Manifest.permission.ACCESS_FINE_LOCATION)) {
+            val nmea = OnNmeaMessageListener { message, timestamp ->
+                if (active !== listener || !freshSatelliteTime(timestamp, sinceWall, System.currentTimeMillis())) {
+                    return@OnNmeaMessageListener
+                }
+                val fix = satelliteFix(message) ?: return@OnNmeaMessageListener
+                if (repeatsSimulation(fix.point ?: return@OnNmeaMessageListener, lastVirtual, null)) {
+                    return@OnNmeaMessageListener
+                }
+                lastSatellite = SystemClock.elapsedRealtimeNanos()
+                accept(fix)
+            }
+            try {
+                if (manager.addNmeaListener(nmea, handler)) satellite = nmea
+            } catch (_: SecurityException) {
+                // GPS and network callbacks can still work with reduced permissions.
+            }
+        }
+        report(DevicePosition())
+        handler.postDelayed(timeout, 25_000L)
+    }
+}

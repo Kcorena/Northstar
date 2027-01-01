@@ -15,6 +15,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+enum class SessionMode { ON, STOPPING, OFF, FAILED }
+
 class NorthstarApplication : Application() {
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val daemonStorage by lazy { RootDaemonStorage(filesDir) }
@@ -22,8 +24,19 @@ class NorthstarApplication : Application() {
     @Volatile
     private var sessionInitialized = false
 
+    private val preferences by lazy { getSharedPreferences("location_session", MODE_PRIVATE) }
+    val sessionMode: SessionMode
+        get() = preferences.getString("mode", null)?.let(SessionMode::valueOf)
+            ?: if (daemonStorage.readSnapshot()?.enabled == false) SessionMode.OFF else SessionMode.ON
+
+    fun rememberMode(mode: SessionMode) {
+        preferences.edit().putString("mode", mode.name).commit()
+    }
+
     val controller by lazy {
-        val recovered = daemonStorage.readSnapshot()?.toLocationState()
+        val recovered = daemonStorage.readSnapshot()?.toLocationState()?.let {
+            if (sessionMode == SessionMode.ON) it else it.withSimulationEnabled(false)
+        }
         LocationController(
             scope = applicationScope,
             initialState = recovered ?: com.kcorena.gpsjoystick.domain.LocationState(
