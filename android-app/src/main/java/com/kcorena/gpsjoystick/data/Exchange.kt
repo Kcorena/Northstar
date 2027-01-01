@@ -10,7 +10,7 @@ import org.xml.sax.SAXException
 import org.xml.sax.helpers.DefaultHandler
 
 enum class ExportFormat(val label: String, val extension: String, val mime: String, val detail: String) {
-    NATIVE("Northstar 备份", "northstar_bak", "application/json", "备份全部地点和路线"),
+    NATIVE("Northstar 备份", "northstar_bak", "application/json", "保留全部地点、路线和循环设置"),
     GPX("GPX 路线", "gpx", "application/gpx+xml", "地点和有序途经点"),
     TRACK("GPX 轨迹", "gpx", "application/gpx+xml", "每条路线保存为一条轨迹"),
     KML("KML 地图", "kml", "application/vnd.google-earth.kml+xml", "以点和折线保存"),

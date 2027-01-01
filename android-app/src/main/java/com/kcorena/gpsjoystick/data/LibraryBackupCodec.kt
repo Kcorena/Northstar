@@ -48,6 +48,7 @@ object LibraryBackupCodec {
                     put(JSONObject().apply {
                         put("id", saved.id)
                         put("name", saved.name)
+                        writePlan(saved.plan)
                         put("points", JSONArray().apply {
                             saved.points.forEach { point ->
                                 put(JSONObject().apply {
@@ -142,6 +143,7 @@ object LibraryBackupCodec {
                         id = item.optString("id").ifBlank { "import-route-$index" },
                         name = item.optString("name").trim().ifBlank { "未命名路线" },
                         points = points,
+                        plan = item.walkPlan(),
                     ),
                 )
             }

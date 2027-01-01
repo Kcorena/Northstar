@@ -2,6 +2,8 @@ package com.kcorena.gpsjoystick.data
 
 import com.kcorena.gpsjoystick.domain.GeoPoint
 import java.nio.charset.StandardCharsets
+import com.kcorena.gpsjoystick.domain.WalkMode
+import com.kcorena.gpsjoystick.domain.WalkPlan
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -9,6 +11,16 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class LibraryBackupCodecTest {
+    @Test fun nativeBackupsKeepRepeatSettingsAndIgnoreInvalidCounts() {
+        val plan = WalkPlan(WalkMode.RESTART, 17)
+        val route = SavedRoute("id", "Loop", listOf(GeoPoint(0.0, 0.0), GeoPoint(0.0, .5)), plan)
+        val backup = LibraryBackupCodec.encode(emptyList(), listOf(route))
+        assertEquals(route, LibraryBackupCodec.decode(backup).routes.single())
+        val damaged = JSONObject(String(backup))
+        damaged.getJSONArray("routes").getJSONObject(0).put("trips", -1)
+        assertEquals(WalkPlan(), LibraryBackupCodec.decode(damaged.toString().toByteArray()).routes.single().plan)
+    }
+
     @Test
     fun northstarBackupRoundTripsPointsAndRoutes() {
         val point = SavedPoint("point-id", "Home", GeoPoint(-36.85, 174.76))

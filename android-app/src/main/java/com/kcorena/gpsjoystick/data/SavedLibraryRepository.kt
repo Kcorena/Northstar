@@ -2,6 +2,7 @@ package com.kcorena.gpsjoystick.data
 
 import android.content.Context
 import com.kcorena.gpsjoystick.domain.GeoPoint
+import com.kcorena.gpsjoystick.domain.WalkPlan
 import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -9,7 +10,19 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 data class SavedPoint(val id: String, val name: String, val point: GeoPoint)
-data class SavedRoute(val id: String, val name: String, val points: List<GeoPoint>)
+data class SavedRoute(val id: String, val name: String, val points: List<GeoPoint>, val plan: WalkPlan = WalkPlan())
+
+internal fun JSONObject.walkPlan(): WalkPlan = runCatching {
+    WalkPlan(com.kcorena.gpsjoystick.domain.WalkMode.valueOf(getString("walkMode")), getInt("trips"))
+}.getOrDefault(WalkPlan())
+
+internal fun JSONObject.writePlan(plan: WalkPlan) {
+    if (plan != WalkPlan()) {
+        put("walkMode", plan.mode.name)
+        put("trips", plan.count)
+    }
+}
+
 data class LibraryImportSummary(
     val source: LibraryBackupSource,
     val addedPoints: Int,
@@ -30,9 +43,9 @@ class SavedLibraryRepository(context: Context) {
         persistPoints()
     }
 
-    fun saveRoute(name: String, points: List<GeoPoint>) {
+    fun saveRoute(name: String, points: List<GeoPoint>, plan: WalkPlan = WalkPlan()) {
         if (points.size < 2) return
-        mutableRoutes.value += SavedRoute(UUID.randomUUID().toString(), name, points)
+        mutableRoutes.value += SavedRoute(UUID.randomUUID().toString(), name, points, plan)
         persistRoutes()
     }
 
@@ -41,8 +54,8 @@ class SavedLibraryRepository(context: Context) {
         persistPoints()
     }
 
-    fun renameRoute(id: String, name: String) {
-        mutableRoutes.value = mutableRoutes.value.map { if (it.id == id) it.copy(name = name) else it }
+    fun editRoute(id: String, name: String, plan: WalkPlan) {
+        mutableRoutes.value = mutableRoutes.value.map { if (it.id == id) it.copy(name = name, plan = plan) else it }
         persistRoutes()
     }
 
@@ -105,6 +118,7 @@ class SavedLibraryRepository(context: Context) {
 
     private fun routeKey(saved: SavedRoute): String = buildString {
         append(saved.name.trim().lowercase())
+        append("|${saved.plan.mode}|${saved.plan.count}")
         saved.points.forEach { point ->
             append('|')
             append(point.latitude.toBits())
@@ -132,6 +146,7 @@ class SavedLibraryRepository(context: Context) {
             array.put(JSONObject().apply {
                 put("id", saved.id)
                 put("name", saved.name)
+                writePlan(saved.plan)
                 put("points", JSONArray().apply {
                     saved.points.forEach { point ->
                         put(JSONArray().put(point.latitude).put(point.longitude))
@@ -162,6 +177,7 @@ class SavedLibraryRepository(context: Context) {
             SavedRoute(
                 id = item.getString("id"),
                 name = item.getString("name"),
+                plan = item.walkPlan(),
                 points = List(points.length()) { pointIndex ->
                     val point = points.getJSONArray(pointIndex)
                     GeoPoint(point.getDouble(0), point.getDouble(1))
