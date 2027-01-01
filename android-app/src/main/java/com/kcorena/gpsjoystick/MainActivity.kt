@@ -66,6 +66,10 @@ import org.maplibre.android.style.layers.PropertyFactory.iconAnchor
 import org.maplibre.android.style.layers.PropertyFactory.iconAllowOverlap
 import org.maplibre.android.style.layers.PropertyFactory.iconIgnorePlacement
 import com.kcorena.gpsjoystick.ui.RouteActionDialog
+import com.kcorena.gpsjoystick.ui.WalkPlanDialog
+import com.kcorena.gpsjoystick.ui.label
+import com.kcorena.gpsjoystick.domain.WalkPlan
+import com.kcorena.gpsjoystick.domain.WalkStatus
 import com.kcorena.gpsjoystick.ui.MultiPointBar
 import com.kcorena.gpsjoystick.ui.MapUtilityButtons
 import com.kcorena.gpsjoystick.ui.PlaceSearch
@@ -296,6 +300,9 @@ class MainActivity : ComponentActivity() {
                         showLibrary = showLibrary,
                         pendingRouteAction = pendingRouteAction,
                         activeRoute = activeRoute,
+                        walkPlan = viewModel.walkPlan.collectAsStateWithLifecycle().value,
+                        walkStatus = viewModel.walkStatus.collectAsStateWithLifecycle().value,
+                        onPlan = viewModel::changePlan,
                         searchResults = searchResults,
                         searchMessage = searchMessage,
                         savedPoints = savedPoints,
@@ -372,7 +379,7 @@ class MainActivity : ComponentActivity() {
                             centerCurrent()
                         },
                         onRenamePoint = viewModel::renamePoint,
-                        onRenameRoute = viewModel::renameRoute,
+                        onEditRoute = viewModel::editRoute,
                         onDeletePoint = viewModel::deletePoint,
                         onDeleteRoute = viewModel::deleteRoute,
                         onImportBackup = {
@@ -703,6 +710,7 @@ private sealed interface FavoriteDraft {
     data class Route(
         override val suggestedName: String,
         val points: List<GeoPoint>,
+        val plan: WalkPlan = WalkPlan(),
     ) : FavoriteDraft
 }
 
@@ -719,6 +727,9 @@ private fun NorthstarScreen(
     showLibrary: Boolean,
     pendingRouteAction: List<GeoPoint>?,
     activeRoute: List<GeoPoint>,
+    walkPlan: WalkPlan,
+    walkStatus: WalkStatus,
+    onPlan: (WalkPlan) -> Unit,
     searchResults: List<PlaceSearchResult>,
     searchMessage: String?,
     savedPoints: List<SavedPoint>,
@@ -737,7 +748,7 @@ private fun NorthstarScreen(
     onBeginMultiPoint: (GeoPoint) -> Unit,
     onSavePoint: (String, GeoPoint) -> Unit,
     onMultiStart: () -> Unit,
-    onMultiSave: (String, List<GeoPoint>) -> Unit,
+    onMultiSave: (String, List<GeoPoint>, WalkPlan) -> Unit,
     onMultiCancel: () -> Unit,
     onMultiUndo: () -> Unit,
     onOpenLibrary: () -> Unit,
@@ -745,7 +756,7 @@ private fun NorthstarScreen(
     onUseSavedPoint: (SavedPoint) -> Unit,
     onUseSavedRoute: (SavedRoute) -> Unit,
     onRenamePoint: (String, String) -> Unit,
-    onRenameRoute: (String, String) -> Unit,
+    onEditRoute: (String, String, WalkPlan) -> Unit,
     onDeletePoint: (String) -> Unit,
     onDeleteRoute: (String) -> Unit,
     onImportBackup: () -> Unit,
@@ -767,7 +778,7 @@ private fun NorthstarScreen(
         NorthstarDialog(
             R.drawable.ic_course, "前往路线起点？", { savedRouteTarget = null },
             "传送并开始", { savedRouteTarget = null; onUseSavedRoute(route) },
-        ) { Text("将传送到「${route.name}」的起点并开始行走。") }
+        ) { Text("将传送到「${route.name}」的起点并开始行走。走法为${route.plan.label}。") }
     }
     var favoriteDraft by remember { mutableStateOf<FavoriteDraft?>(null) }
     if (showLibrary) {
@@ -801,10 +812,13 @@ private fun NorthstarScreen(
                 overlayVisible = overlayVisible,
                 onToggleOverlay = onToggleOverlay,
                 route = activeRoute,
+                walkPlan = walkPlan,
+                walkStatus = walkStatus,
+                onPlan = onPlan,
                 onToggleRoute = onToggleRoute,
                 onEndRoute = onEndRoute,
                 onSaveRoute = {
-                    favoriteDraft = FavoriteDraft.Route("路线 ${activeRoute.size - 1} 段", activeRoute)
+                    favoriteDraft = FavoriteDraft.Route("路线 ${activeRoute.size - 1} 段", activeRoute, walkPlan)
                 },
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -817,7 +831,9 @@ private fun NorthstarScreen(
                 pinnedPoint = pinnedPoint.takeIf { multiPointDraft.isEmpty() },
                 onFocusPin = onFocusPin,
                 onRestoreRealLocation = onRestoreRealLocation,
-                modifier = Modifier.align(Alignment.CenterEnd).padding(16.dp),
+                modifier = if (activeRoute.isNotEmpty()) {
+                    Modifier.align(Alignment.TopEnd).padding(top = 86.dp, end = 16.dp)
+                } else Modifier.align(Alignment.CenterEnd).padding(16.dp),
             )
             if (multiPointDraft.isNotEmpty()) {
                 MultiPointBar(
@@ -862,6 +878,7 @@ private fun NorthstarScreen(
                 favoriteDraft = FavoriteDraft.Route(
                     suggestedName = "路线 ${route.size - 1} 段",
                     points = route,
+                    plan = if (route == activeRoute) walkPlan else WalkPlan(),
                 )
                 onDismissRouteAction()
             },
@@ -875,7 +892,7 @@ private fun NorthstarScreen(
             onUsePoint = onUseSavedPoint,
             onUseRoute = { savedRouteTarget = it },
             onRenamePoint = onRenamePoint,
-            onRenameRoute = onRenameRoute,
+            onEditRoute = onEditRoute,
             onDeletePoint = onDeletePoint,
             onDeleteRoute = onDeleteRoute,
             onImportBackup = onImportBackup,
@@ -883,18 +900,16 @@ private fun NorthstarScreen(
         )
     }
     favoriteDraft?.let { draft ->
-        NameDialog(
-            creating = true,
-            initial = draft.suggestedName,
-            onDismiss = { favoriteDraft = null },
-            onConfirm = { name ->
-                when (draft) {
-                    is FavoriteDraft.Point -> onSavePoint(name, draft.point)
-                    is FavoriteDraft.Route -> onMultiSave(name, draft.points)
-                }
+        when (draft) {
+            is FavoriteDraft.Point -> NameDialog(
+                creating = true, initial = draft.suggestedName, onDismiss = { favoriteDraft = null },
+                onConfirm = { name -> onSavePoint(name, draft.point); favoriteDraft = null },
+            )
+            is FavoriteDraft.Route -> WalkPlanDialog(draft.plan, { favoriteDraft = null }, draft.suggestedName) { name, plan ->
+                onMultiSave(name, draft.points, plan)
                 favoriteDraft = null
-            },
-        )
+            }
+        }
     }
 }
 
@@ -906,7 +921,7 @@ private fun LibraryDialog(
     onUsePoint: (SavedPoint) -> Unit,
     onUseRoute: (SavedRoute) -> Unit,
     onRenamePoint: (String, String) -> Unit,
-    onRenameRoute: (String, String) -> Unit,
+    onEditRoute: (String, String, WalkPlan) -> Unit,
     onDeletePoint: (String) -> Unit,
     onDeleteRoute: (String) -> Unit,
     onImportBackup: () -> Unit,
@@ -929,12 +944,11 @@ private fun LibraryDialog(
             onConfirm = { onRenamePoint(id, it); renamePoint = null },
         )
     }
-    renameRoute?.let { id ->
-        NameDialog(
-            initial = routes.firstOrNull { it.id == id }?.name.orEmpty(),
-            onDismiss = { renameRoute = null },
-            onConfirm = { onRenameRoute(id, it); renameRoute = null },
-        )
+    routes.firstOrNull { it.id == renameRoute }?.let { route ->
+        WalkPlanDialog(route.plan, { renameRoute = null }, route.name, editing = true) { name, plan ->
+            onEditRoute(route.id, name, plan)
+            renameRoute = null
+        }
     }
 }
 

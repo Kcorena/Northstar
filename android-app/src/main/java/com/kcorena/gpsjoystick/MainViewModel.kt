@@ -20,6 +20,7 @@ import com.kcorena.gpsjoystick.location.DeliveryStatus
 import com.kcorena.gpsjoystick.location.DaemonSnapshot
 import com.kcorena.gpsjoystick.domain.CoordinateParser
 import com.kcorena.gpsjoystick.domain.GeoPoint
+import com.kcorena.gpsjoystick.domain.WalkPlan
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -39,6 +40,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val state = controller.state
     val deliveryStatus = app.deliveryStatus
     val activeRoute = app.activeRoute
+    val walkPlan = app.walkPlan
+    val walkStatus = app.walkStatus
+    fun changePlan(plan: WalkPlan) = app.changePlan(plan)
     private val library = SavedLibraryRepository(app)
     private val geocoding = GeocodingClient(app)
     val savedPoints = library.points
@@ -110,10 +114,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         return null
     }
 
-    fun startRoute(waypoints: List<GeoPoint>) {
+    fun startRoute(waypoints: List<GeoPoint>, plan: WalkPlan = WalkPlan()) {
         if (waypoints.isEmpty()) return
         if (!state.value.simulationEnabled) setSimulationEnabled(true)
-        app.startRoute(waypoints)
+        app.startRoute(waypoints, plan)
     }
 
     fun toggleRoute() {
@@ -188,9 +192,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun savePoint(name: String, point: GeoPoint) = library.savePoint(name, point)
-    fun saveRoute(name: String, points: List<GeoPoint>) = library.saveRoute(name, points)
+    fun saveRoute(name: String, points: List<GeoPoint>, plan: WalkPlan) = library.saveRoute(name, points, plan)
     fun renamePoint(id: String, name: String) = library.renamePoint(id, name)
-    fun renameRoute(id: String, name: String) = library.renameRoute(id, name)
+    fun editRoute(id: String, name: String, plan: WalkPlan) = library.editRoute(id, name, plan)
     fun deletePoint(id: String) = library.deletePoint(id)
     fun deleteRoute(id: String) = library.deleteRoute(id)
     private val pendingImport = MutableStateFlow<DecodedLibraryBackup?>(null)
@@ -206,7 +210,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun useSavedRoute(saved: SavedRoute) {
         if (saved.points.isEmpty()) return
         selectPoint(saved.points.first())
-        startRoute(saved.points.drop(1))
+        startRoute(saved.points.drop(1), saved.plan)
     }
 
     fun restoreToRealLocation() {

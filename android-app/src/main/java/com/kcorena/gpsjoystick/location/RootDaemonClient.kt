@@ -4,6 +4,7 @@ import android.content.Context
 import com.kcorena.gpsjoystick.domain.LocationState
 import com.kcorena.gpsjoystick.domain.GeoPoint
 import java.util.concurrent.atomic.AtomicLong
+import com.kcorena.gpsjoystick.domain.WalkPlan
 
 class RootDaemonClient(context: Context) {
     val storage = RootDaemonStorage(context.filesDir)
@@ -72,10 +73,14 @@ class RootDaemonClient(context: Context) {
         )
     }
 
-    fun startRoute(waypoints: List<GeoPoint>): Long {
+    fun startRoute(points: List<GeoPoint>, plan: WalkPlan): Long {
         val generation = routeGeneration.getAndIncrement()
-        storage.writeRoute(DaemonRoute(generation, active = true, waypoints = waypoints))
+        updatePlan(generation, points, plan)
         return generation
+    }
+
+    fun updatePlan(id: Long, points: List<GeoPoint>, plan: WalkPlan) {
+        storage.writeRoute(DaemonRoute(id, true, points.drop(1), points.first(), plan))
     }
 
     fun cancelRoute() {

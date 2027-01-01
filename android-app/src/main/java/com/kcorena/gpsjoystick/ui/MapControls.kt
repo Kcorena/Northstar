@@ -33,6 +33,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.kcorena.gpsjoystick.NorthstarApplication
+import com.kcorena.gpsjoystick.domain.WalkPlan
+import com.kcorena.gpsjoystick.domain.WalkStatus
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -277,6 +279,9 @@ internal fun StatusCard(
     onToggleOverlay: () -> Unit,
     modifier: Modifier = Modifier,
     route: List<GeoPoint> = emptyList(),
+    walkPlan: WalkPlan,
+    walkStatus: WalkStatus,
+    onPlan: (WalkPlan) -> Unit,
     onSaveRoute: () -> Unit = {},
     onToggleRoute: () -> Unit = {},
     onEndRoute: () -> Unit = {},
@@ -337,6 +342,7 @@ internal fun StatusCard(
                 Column(Modifier.padding(horizontal = 18.dp).padding(bottom = 8.dp)) {
                     HorizontalDivider(Modifier.padding(bottom = 10.dp))
                     RouteSummary(route, onSaveRoute)
+                    WalkOptions(walkPlan, walkStatus, onPlan)
                     RouteActions(state.running, onToggleRoute, onEndRoute)
                 }
             }

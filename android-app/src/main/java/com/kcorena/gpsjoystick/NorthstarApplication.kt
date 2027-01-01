@@ -1,8 +1,10 @@
 package com.kcorena.gpsjoystick
 
 import android.app.Application
+import com.kcorena.gpsjoystick.domain.WalkStatus
 import com.kcorena.gpsjoystick.domain.LocationController
 import com.kcorena.gpsjoystick.domain.GeoPoint
+import com.kcorena.gpsjoystick.domain.WalkPlan
 import com.kcorena.gpsjoystick.location.DeliveryStatus
 import com.kcorena.gpsjoystick.location.RootDaemonStorage
 import com.kcorena.gpsjoystick.location.RootDaemonClient
@@ -65,9 +67,27 @@ class NorthstarApplication : Application() {
 
     private var routeId: Long? = null
 
-    fun startRoute(waypoints: List<GeoPoint>) {
-        routeId = daemonClient.startRoute(waypoints)
-        mutableActiveRoute.value = listOf(controller.state.value.point) + waypoints
+    private val mutablePlan = MutableStateFlow(WalkPlan())
+    val walkPlan = mutablePlan.asStateFlow()
+    private val mutableStatus = MutableStateFlow(WalkStatus())
+    val walkStatus = mutableStatus.asStateFlow()
+
+    fun updateWalkStatus(id: Long, status: WalkStatus) {
+        if (id == routeId) mutableStatus.value = status
+    }
+
+    fun changePlan(plan: WalkPlan) {
+        val id = routeId ?: return
+        daemonClient.updatePlan(id, activeRoute.value, plan)
+        mutablePlan.value = plan
+    }
+
+    fun startRoute(waypoints: List<GeoPoint>, plan: WalkPlan) {
+        val points = listOf(controller.state.value.point) + waypoints
+        routeId = daemonClient.startRoute(points, plan)
+        mutablePlan.value = plan
+        mutableStatus.value = WalkStatus()
+        mutableActiveRoute.value = points
         controller.setRunning(true)
     }
 
@@ -78,6 +98,8 @@ class NorthstarApplication : Application() {
     fun cancelRoute() {
         if (routeId != null) controller.setRunning(false)
         routeId = null
+        mutablePlan.value = WalkPlan()
+        mutableStatus.value = WalkStatus()
         mutableActiveRoute.value = emptyList()
         daemonClient.cancelRoute()
     }
