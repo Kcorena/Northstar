@@ -1,6 +1,5 @@
 package com.kcorena.gpsjoystick.ui
 
-import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
@@ -11,7 +10,6 @@ import android.graphics.Shader
 import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
-import android.view.animation.DecelerateInterpolator
 import com.kcorena.gpsjoystick.domain.JoystickMath
 import com.kcorena.gpsjoystick.domain.JoystickMath.CENTER_RADIUS
 import com.kcorena.gpsjoystick.domain.JoystickMath.INNER_RADIUS
@@ -53,14 +51,30 @@ class JoystickView @JvmOverloads constructor(
         set(value) {
             if (field == value) return
             field = value
-            if (value) steering = false
+            if (value) holdRim(false)
             invalidate()
         }
     private var pressing = false
     private var touchBearing = 0.0
-    private var depth = 0f
-    private var feedback: ValueAnimator? = null
-    private val ease = DecelerateInterpolator()
+    private val centerPressure = ViewSpring { invalidate() }
+    private val rimPressure = ViewSpring { invalidate() }
+    internal var onMorph: ((Float) -> Unit)? = null
+    private val morph = ViewSpring {
+        onMorph?.invoke(it)
+        invalidate()
+    }
+    private var confirming = false
+
+    internal fun showConfirmation(open: Boolean) {
+        confirming = open
+        if (open) {
+            press(false)
+            holdRim(false)
+        }
+        importantForAccessibility = if (open) IMPORTANT_FOR_ACCESSIBILITY_NO else IMPORTANT_FOR_ACCESSIBILITY_YES
+        morph.animate(open, ElasticMotion.shape)
+    }
+
     private val scale get() = (min(width, height) / 120f).coerceAtLeast(.01f)
 
     var bearingDegrees = 0.0
@@ -96,16 +110,38 @@ class JoystickView @JvmOverloads constructor(
         save()
         translate(this@JoystickView.width / 2f, this@JoystickView.height / 2f)
         scale(this@JoystickView.scale, this@JoystickView.scale)
+        val shape = ElasticMotion.faceProgress(morph.value)
+        val w = ElasticMotion.halfWidth(shape)
+        val h = ElasticMotion.halfHeight(shape)
+        translate(0f, ElasticMotion.centerY(shape))
+        val rim = rimPressure.value
+        val direction = (if (steering) touchBearing else bearingDegrees).toFloat()
+        if (rim != 0f) {
+            // Compress along the direction of the finger, not always vertically.
+            rotate(direction)
+            scale(1f + .027f * rim, 1f - .065f * rim)
+            rotate(-direction)
+        }
         paint.style = Paint.Style.FILL
         paint.color = 0x21114235
-        drawCircle(0f, 1.7f, 58f, paint)
+        drawRoundRect(-w, -h + 1.7f, w, h + 1.7f, h, h, paint)
         paint.color = Color.WHITE
         paint.shader = face
-        drawCircle(0f, 0f, OUTER_RADIUS, paint)
+        drawRoundRect(-w, -h, w, h, h, h, paint)
         paint.shader = null
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = 1f
-        drawCircle(0f, 0f, 57f, paint)
+        paint.color = if (shape > 0f) android.graphics.Color.argb(255, 255 - (49 * shape).toInt(),
+            255 - (27 * shape).toInt(), 255 - (38 * shape).toInt()) else Color.WHITE
+        drawRoundRect(-w + .5f, -h + .5f, w - .5f, h - .5f, h, h, paint)
+        val progress = shape.coerceIn(0f, 1f)
+        val opacity = (1f - progress / .58f).coerceIn(0f, 1f)
+        if (opacity <= 0f) {
+            restore()
+            return@with
+        }
+        if (opacity < 1f) saveLayerAlpha(-61f, -66f, 61f, 66f, (opacity * 255).roundToInt())
+        scale(1f - progress * .35f + shape.coerceAtMost(0f) * .31f, 1f - shape * .42f)
         save()
         repeat(48) { index ->
             val major = index % 12 == 0
@@ -124,17 +160,18 @@ class JoystickView @JvmOverloads constructor(
         paint.style = Paint.Style.FILL
         drawCircle(0f, -54f, 1.45f, paint)
         save()
-        rotate((if (steering) touchBearing else bearingDegrees).toFloat())
+        rotate(direction)
+        scale(1f + rim * .15f, 1f - rim * .17f, 0f, -44f)
         paint.style = Paint.Style.STROKE
-        paint.strokeWidth = if (steering) 19f else 16f
+        paint.strokeWidth = 16f
         paint.color = 0xff066553.toInt()
         drawArc(-44f, -44f, 44f, 44f, -109f, 38f, false, paint)
         paint.strokeWidth = 2.6f
         paint.color = Color.WHITE
         drawPath(chevron, paint)
         restore()
-        val factor = 1f - depth * .075f
-        scale(factor, factor)
+        val depth = centerPressure.value
+        scale(1f + depth * .10f, 1f - depth * .23f)
         paint.style = Paint.Style.FILL
         paint.color = 0x2411372f
         drawCircle(0f, 1.4f, 29.6f, paint)
@@ -145,44 +182,39 @@ class JoystickView @JvmOverloads constructor(
             drawRoundRect(-8f, -9f, -2.5f, 9f, 2f, 2f, paint)
             drawRoundRect(2.5f, -9f, 8f, 9f, 2f, 2f, paint)
         } else drawPath(play, paint)
+        if (opacity < 1f) restore()
         restore()
     }
 
     private fun press(down: Boolean) {
         if (pressing == down) return
         pressing = down
-        feedback?.cancel()
-        val target = if (down) 1f else 0f
-        if (!ValueAnimator.areAnimatorsEnabled()) {
-            depth = target
-            invalidate()
-            return
-        }
-        feedback = ValueAnimator.ofFloat(depth, target).apply {
-            duration = if (down) 90L else 150L
-            interpolator = ease
-            addUpdateListener { depth = it.animatedValue as Float; invalidate() }
-            start()
-        }
+        centerPressure.press(down)
+    }
+
+    private fun holdRim(active: Boolean) {
+        steering = active
+        rimPressure.press(active)
     }
 
     override fun onDetachedFromWindow() {
-        feedback?.cancel()
-        feedback = null
-        depth = 0f
+        centerPressure.reset()
+        rimPressure.reset()
+        morph.reset()
         steering = false
         pressing = false
         super.onDetachedFromWindow()
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (confirming || morph.value > .28f) return true
         val dx = (event.x - width / 2f) / scale
         val dy = (event.y - height / 2f) / scale
         val radius = hypot(dx, dy)
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 if (routeLocked && radius > CENTER_RADIUS) return true
-                steering = JoystickMath.isRing(radius)
+                holdRim(JoystickMath.isRing(radius))
                 press(radius <= CENTER_RADIUS)
                 if (!steering && !pressing) return false
                 controlPress()
@@ -196,13 +228,13 @@ class JoystickView @JvmOverloads constructor(
                 if (steering && radius >= CENTER_RADIUS) turn(dx, dy)
                 if (pressing || steering) controlRelease()
                 val toggle = pressing && radius <= CENTER_RADIUS
-                steering = false
+                holdRim(false)
                 press(false)
                 invalidate()
                 if (toggle) performClick()
             }
             MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_CANCEL -> {
-                steering = false
+                holdRim(false)
                 press(false)
                 invalidate()
             }
@@ -211,7 +243,7 @@ class JoystickView @JvmOverloads constructor(
     }
 
     private fun turn(dx: Float, dy: Float) {
-        if (routeLocked) return
+        if (routeLocked || confirming) return
         touchBearing = JoystickMath.bearingFromScreenVector(dx, dy)
         // Keep the released frame at the finger's bearing even before the service replies.
         bearingDegrees = touchBearing
@@ -220,6 +252,7 @@ class JoystickView @JvmOverloads constructor(
     }
 
     override fun performClick(): Boolean {
+        if (confirming || morph.value > .28f) return false
         super.performClick()
         onRunningToggle?.invoke()
         return true

@@ -14,9 +14,6 @@ import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.ImageButton
-import android.content.res.ColorStateList
-import android.graphics.drawable.RippleDrawable
 import androidx.core.content.edit
 import com.kcorena.gpsjoystick.MainActivity
 import com.kcorena.gpsjoystick.NorthstarApplication
@@ -30,7 +27,8 @@ class JoystickOverlayController(
     private val windowManager = context.getSystemService(WindowManager::class.java)
     private val preferences = context.getSharedPreferences("joystick_overlay", Context.MODE_PRIVATE)
     private var container: FrameLayout? = null
-    private var stopPrompt: View? = null
+    private var stopPrompt: LinearLayout? = null
+    private var closingPrompt = false
     private val dismissStop = Runnable { dismissStopPrompt() }
     private var parameters: WindowManager.LayoutParams? = null
     val joystick: JoystickView?
@@ -112,57 +110,82 @@ class JoystickOverlayController(
     private fun confirmRouteStop(layout: FrameLayout) {
         val route = app.activeRoute.value
         if (route.isEmpty() || stopPrompt != null) return
+        val dial = joystick ?: return
         val prompt = LinearLayout(context).apply {
             gravity = Gravity.CENTER
             isClickable = true
-            background = GradientDrawable().apply {
-                cornerRadius = dp(30).toFloat()
-                setColor(0xFFFAFFFC.toInt())
-                setStroke(dp(1), 0xFFCEE4D9.toInt())
-            }
-            elevation = dp(2).toFloat()
+            clipChildren = false
+            clipToPadding = false
         }
-        fun action(icon: Int, label: String, fill: Int, click: () -> Unit) {
+        fun action(icon: Int, label: String, fill: Int, click: () -> Unit): ElasticButton {
             val disc = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
                 setColor(fill)
             }
-            val button = ImageButton(context).apply {
+            val button = ElasticButton(context, toolbar = false).apply {
                 setImageResource(icon)
                 contentDescription = label
-                background = RippleDrawable(ColorStateList.valueOf(0x2800241A), disc, null)
+                background = disc
                 setPadding(dp(11), dp(11), dp(11), dp(11))
                 scaleType = ImageView.ScaleType.FIT_CENTER
                 setOnClickListener { click() }
             }
             prompt.addView(button, LinearLayout.LayoutParams(dp(48), dp(48)))
+            return button
         }
-        action(R.drawable.ic_close, "取消结束路线", 0xFFE5F1EA.toInt()) { dismissStopPrompt() }
+        val cancel = action(R.drawable.ic_close, "取消结束路线", 0xFFE5F1EA.toInt()) { dismissStopPrompt() }
         prompt.addView(View(context), dp(8), 1)
-        action(R.drawable.ic_confirm, "确认结束路线", 0xFFB13E30.toInt()) {
-            if (stopPrompt === prompt && route === app.activeRoute.value) app.cancelRoute()
+        val confirm = action(R.drawable.ic_confirm, "确认结束路线", 0xFFB13E30.toInt()) {
+            if (!closingPrompt && stopPrompt === prompt && route === app.activeRoute.value) app.cancelRoute()
             dismissStopPrompt()
         }
         stopPrompt = prompt
-        joystick?.visibility = View.INVISIBLE
+        closingPrompt = false
         layout.findViewById<View>(R.id.overlay_end_route).isEnabled = false
         layout.addView(prompt, FrameLayout.LayoutParams(dp(116), dp(60), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
             topMargin = dp(52)
         })
+        // The background is always the dial itself. Only the button faces split
+        // apart as the circular face flattens into a capsule.
+        dial.onMorph = { value ->
+            val p = ElasticMotion.faceProgress(value)
+            val spread = ElasticMotion.buttonOffset(p) * context.resources.displayMetrics.density
+            prompt.alpha = ((value - .32f) / .53f).coerceIn(0f, 1f)
+            prompt.translationY = dp(24) * (1f - p)
+            cancel.translationX = -spread
+            confirm.translationX = spread
+            cancel.scaleX = ElasticMotion.buttonWidth(p)
+            cancel.scaleY = ElasticMotion.buttonHeight(p)
+            confirm.scaleX = cancel.scaleX
+            confirm.scaleY = cancel.scaleY
+            val ready = !closingPrompt && value >= .86f
+            cancel.isEnabled = ready
+            confirm.isEnabled = ready
+            if (closingPrompt && value <= .25f) clearPrompt()
+        }
+        dial.showConfirmation(true)
         prompt.postDelayed(dismissStop, 8000L)
     }
 
     private fun dismissStopPrompt() {
         val prompt = stopPrompt ?: return
+        if (closingPrompt) return
+        closingPrompt = true
         prompt.removeCallbacks(dismissStop)
+        joystick?.showConfirmation(false) ?: clearPrompt()
+    }
+
+    private fun clearPrompt() {
+        val prompt = stopPrompt ?: return
+        prompt.removeCallbacks(dismissStop)
+        joystick?.onMorph = null
         container?.removeView(prompt)
-        joystick?.visibility = View.VISIBLE
         container?.findViewById<View>(R.id.overlay_end_route)?.isEnabled = true
         stopPrompt = null
     }
 
     fun hide() {
-        dismissStopPrompt()
+        clearPrompt()
         container?.let { view ->
             try {
                 windowManager.removeView(view)
@@ -252,7 +275,7 @@ internal fun createOverlay(context: Context, joystickView: JoystickView, onRetur
             setStroke(dp(1), Color.argb(150, 182, 207, 198))
         }
     }
-    fun control(viewId: Int, icon: Int, label: String) = ImageView(context).apply {
+    fun control(viewId: Int, icon: Int, label: String) = ElasticButton(context, toolbar = true).apply {
         id = viewId
         setImageResource(icon)
         scaleType = ImageView.ScaleType.CENTER

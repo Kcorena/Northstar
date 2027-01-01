@@ -2,8 +2,7 @@ package com.kcorena.gpsjoystick.ui
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.spring
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
@@ -11,8 +10,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsDraggedAsState
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -231,9 +228,9 @@ private fun SpeedRail(value: Float, change: (Double) -> Unit) {
     }
     var lastStep by remember(value) { mutableIntStateOf((value * 2).roundToInt()) }
     val interaction = remember { MutableInteractionSource() }
-    val dragging by interaction.collectIsDraggedAsState()
-    val pressed by interaction.collectIsPressedAsState()
-    val height by animateDpAsState(if (dragging || pressed) 38.dp else 31.dp, spring(.83f, 720f), label = "Speed thumb")
+    var depth by remember { mutableFloatStateOf(0f) }
+    val pressure = remember { ViewSpring { depth = it } }
+    DisposableEffect(pressure) { onDispose { pressure.reset() } }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(String.format(Locale.US, "%.1f", value), Modifier.width(numberWidth),
             color = Ink, style = style, maxLines = 1, softWrap = false,
@@ -251,11 +248,18 @@ private fun SpeedRail(value: Float, change: (Double) -> Unit) {
                 }
             },
             interactionSource = interaction,
-            modifier = Modifier.weight(1f).feedbackOnTouch(host).semantics { contentDescription = "速度，米每秒" },
-            thumb = { Box(Modifier.width(14.dp).height(height).padding(horizontal = 2.dp).background(Ink, CircleShape)) },
+            modifier = Modifier.weight(1f).feedbackOnTouch(host, pressure).semantics { contentDescription = "速度，米每秒" },
+            thumb = {
+                Box(Modifier.size(14.dp, 31.dp).padding(horizontal = 2.dp).graphicsLayer {
+                    scaleX = 1f + .48f * depth
+                    scaleY = 1f - .27f * depth
+                }.background(Ink, CircleShape))
+            },
             track = { slider ->
                 val fraction = (slider.value - .5f) / 4.5f
-                Box(Modifier.fillMaxWidth().height(14.dp).background(Color(0xFFD9EAE2), CircleShape)) {
+                Box(Modifier.fillMaxWidth().height(14.dp).graphicsLayer {
+                    scaleY = 1f - .22f * depth
+                }.background(Color(0xFFD9EAE2), CircleShape)) {
                     Box(Modifier.fillMaxHeight().fillMaxWidth(fraction).background(Color(0xFF65C9A5), CircleShape))
                 }
             },

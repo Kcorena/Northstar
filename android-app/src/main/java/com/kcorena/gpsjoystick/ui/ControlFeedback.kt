@@ -18,13 +18,18 @@ internal fun View.controlTick() = performHapticFeedback(
 )
 
 // Observe before Slider consumes the drag, leaving gesture ownership with Material.
-internal fun Modifier.feedbackOnTouch(host: View) = pointerInput(host) {
+internal fun Modifier.feedbackOnTouch(host: View, pressure: ViewSpring? = null) = pointerInput(host, pressure) {
     awaitEachGesture {
         awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
         host.controlPress()
-        do {
-            val event = awaitPointerEvent(PointerEventPass.Initial)
-        } while (event.changes.any { it.pressed })
-        host.controlRelease()
+        pressure?.press(true)
+        try {
+            do {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+            } while (event.changes.any { it.pressed })
+        } finally {
+            pressure?.press(false)
+            host.controlRelease()
+        }
     }
 }
