@@ -1,5 +1,7 @@
 # Northstar map edition
 
+[Build from source](README.en.md#build-from-source) · [Release notes](docs/releases) · [Publishing script](scripts/release.ps1)
+
 Keep this repository scoped to the Android map, route library, virtual location service and floating joystick. Do not import unrelated projects, captures, private backups, credentials or signing material.
 
 Maintain one position state. The outer ring changes bearing and the center toggles movement. Pausing holds the simulated location. Only an explicit stop ends the simulation.
