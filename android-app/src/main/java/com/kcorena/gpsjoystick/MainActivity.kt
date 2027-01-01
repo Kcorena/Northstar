@@ -1,6 +1,7 @@
 package com.kcorena.gpsjoystick
 
 import android.Manifest
+import android.animation.ValueAnimator
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
@@ -79,6 +80,8 @@ import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.style.layers.PropertyFactory.lineDasharray
 import com.kcorena.gpsjoystick.ui.HeadingView
+import com.kcorena.gpsjoystick.ui.GrowingPin
+import com.kcorena.gpsjoystick.domain.searchDuration
 import com.kcorena.gpsjoystick.domain.CameraStep
 import com.kcorena.gpsjoystick.domain.cameraStep
 import org.maplibre.android.geometry.LatLng
@@ -113,29 +116,62 @@ class MainActivity : ComponentActivity() {
     private var tracking = false
     private var routeSource: GeoJsonSource? = null
     private var pendingMapPoint by mutableStateOf<GeoPoint?>(null)
-    private var pinSource: GeoJsonSource? = null
+    private lateinit var marker: GrowingPin
     private var pinnedPoint by mutableStateOf<GeoPoint?>(null)
+    private var selectionId = 0L
 
     private fun pin(point: GeoPoint?) {
+        selectionId++
         pinnedPoint = point
-        if (point == null) pinSource?.setGeoJson(FeatureCollection.fromFeatures(emptyArray()))
-        else pinSource?.setGeoJson(Point.fromLngLat(point.longitude, point.latitude))
+        marker.hidePin()
     }
 
     private fun previewPoint(point: GeoPoint, search: Boolean) {
         pin(point)
+        val id = selectionId
         pendingMapPoint = point
         setTracking(false)
         map?.cancelTransitions()
         positionHeading()
-        if (search) jumpTo(LatLng(point.latitude, point.longitude), 15.5, mapView.height * .25)
+        if (search) {
+            travelTo(point, mapView.height * .25) { arrived ->
+                if (id == selectionId && !isDestroyed) {
+                    positionHeading()
+                    marker.reveal(animate = arrived)
+                }
+            }
+        } else marker.reveal(animate = true)
     }
 
     private fun focusPin(point: GeoPoint) {
         val ready = map ?: return
-        // Keep the preview open so a moving location cannot recenter the next frame.
-        previewPoint(point, search = false)
+        selectionId++
+        pendingMapPoint = point
+        setTracking(false)
+        ready.cancelTransitions()
         jumpTo(LatLng(point.latitude, point.longitude), ready.cameraPosition.zoom)
+        marker.reveal(animate = false)
+    }
+
+    private fun travelTo(point: GeoPoint, padding: Double, done: (Boolean) -> Unit = {}) {
+        val ready = map ?: return done(false)
+        val target = LatLng(point.latitude, point.longitude)
+        val position = CameraPosition.Builder().target(target).zoom(15.5)
+            .padding(doubleArrayOf(0.0, 0.0, 0.0, padding)).bearing(0.0).tilt(0.0).build()
+        val update = CameraUpdateFactory.newCameraPosition(position)
+        if (!ValueAnimator.areAnimatorsEnabled()) {
+            ready.moveCamera(update)
+            done(true)
+            return
+        }
+        val distance = ready.cameraPosition.target?.distanceTo(target) ?: 0.0
+        val duration = searchDuration(distance)
+        val callback = object : MapLibreMap.CancelableCallback {
+            override fun onFinish() = done(true)
+            override fun onCancel() = done(false)
+        }
+        if (distance < 900.0) ready.easeCamera(update, duration, callback)
+        else ready.animateCamera(update, duration, callback)
     }
 
     private var multiPointDraft by mutableStateOf<List<GeoPoint>>(emptyList())
@@ -221,12 +257,17 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        savedInstanceState?.getDoubleArray("pin")?.let { pin(GeoPoint(it[0], it[1])) }
+        marker = GrowingPin(this)
+        savedInstanceState?.getDoubleArray("pin")?.let { pinnedPoint = GeoPoint(it[0], it[1]) }
         viewModel.beginVirtualSession()
         mapView = MapView(this).also { it.onCreate(savedInstanceState) }
         heading = HeadingView(this)
         val side = (140 * resources.displayMetrics.density).toInt()
         mapView.addView(heading, FrameLayout.LayoutParams(side, side, android.view.Gravity.CENTER))
+        mapView.addView(marker, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
+            android.view.Gravity.LEFT or android.view.Gravity.TOP,
+        ))
         configureMap()
 
         val root = FrameLayout(this)
@@ -269,7 +310,7 @@ class MainActivity : ComponentActivity() {
                             if (multiPointDraft.isNotEmpty()) {
                                 multiPointDraft = multiPointDraft + result.point
                                 updateRouteOverlay(multiPointDraft)
-                                moveMapCamera(result.point)
+                                travelTo(result.point, 0.0)
                             } else previewPoint(result.point, search = true)
                             viewModel.clearSearchResults()
                         },
@@ -320,7 +361,7 @@ class MainActivity : ComponentActivity() {
                             if (multiPointDraft.isNotEmpty()) {
                                 multiPointDraft = multiPointDraft + saved.point
                                 updateRouteOverlay(multiPointDraft)
-                                moveMapCamera(saved.point)
+                                travelTo(saved.point, 0.0)
                             } else previewPoint(saved.point, search = true)
                         },
                         onUseSavedRoute = { saved ->
@@ -516,12 +557,7 @@ class MainActivity : ComponentActivity() {
                         ),
                 )
                 updateRouteOverlay(viewModel.activeRoute.value)
-                pinSource = GeoJsonSource("selection-source").also(style::addSource)
-                style.addImage("selected-pin", selectionPin(resources))
-                style.addLayer(SymbolLayer("selection", "selection-source").withProperties(
-                    iconImage("selected-pin"), iconAnchor("bottom"), iconAllowOverlap(true), iconIgnorePlacement(true),
-                ))
-                pin(pinnedPoint)
+                if (pinnedPoint != null && selectionId == 0L) marker.reveal(animate = false)
                 updateMapMarker(viewModel.state.value)
             }
         }
@@ -537,6 +573,10 @@ class MainActivity : ComponentActivity() {
 
     private fun positionHeading() {
         val ready = map ?: return
+        pinnedPoint?.let { point ->
+            val screen = ready.projection.toScreenLocation(LatLng(point.latitude, point.longitude))
+            marker.anchor(screen.x, screen.y)
+        }
         if (tracking) {
             heading.translationX = 0f
             heading.translationY = 0f
@@ -550,7 +590,7 @@ class MainActivity : ComponentActivity() {
 
     private fun updateMapMarker(state: LocationState) {
         val ready = map ?: return
-        if (pinSource == null) return
+        if (routeSource == null) return
         val step = cameraStep(lastDisplay, state, pendingMapPoint != null || multiPointDraft.isNotEmpty(), tracking)
         heading.visibility = android.view.View.VISIBLE
         heading.rotation = state.bearingDegrees.toFloat()
@@ -630,6 +670,8 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        selectionId++
+        map?.cancelTransitions()
         mapView.onDestroy()
         super.onDestroy()
     }

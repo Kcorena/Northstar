@@ -14,3 +14,7 @@ internal fun cameraStep(previous: LocationState?, current: LocationState, previe
     }
     return CameraStep.BROWSE
 }
+
+// Give nearby streets a short pan and distant destinations a bounded flight.
+internal fun searchDuration(meters: Double): Int =
+    (420 + 110 * kotlin.math.ln(1.0 + meters.coerceAtLeast(0.0) / 150.0)).toInt().coerceIn(420, 1050)

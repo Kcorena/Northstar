@@ -118,14 +118,10 @@ class JoystickOverlayController(
             clipToPadding = false
         }
         fun action(icon: Int, label: String, fill: Int, click: () -> Unit): ElasticButton {
-            val disc = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(fill)
-            }
             val button = ElasticButton(context, toolbar = false).apply {
                 setImageResource(icon)
                 contentDescription = label
-                background = disc
+                discColor = fill
                 setPadding(dp(11), dp(11), dp(11), dp(11))
                 scaleType = ImageView.ScaleType.FIT_CENTER
                 setOnClickListener { click() }
@@ -232,10 +228,13 @@ class JoystickOverlayController(
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val metrics = context.resources.displayMetrics
+                    val oldX = params.x
+                    val oldY = params.y
                     params.x = (startX + (event.rawX - downRawX).roundToInt())
                         .coerceIn(0, (metrics.widthPixels - span).coerceAtLeast(0))
                     params.y = (startY + (event.rawY - downRawY).roundToInt())
                         .coerceIn(0, (metrics.heightPixels - size).coerceAtLeast(0))
+                    joystick?.onWindowDrag((params.x - oldX) / metrics.density, (params.y - oldY) / metrics.density)
                     container?.let { windowManager.updateViewLayout(it, params) }
                     true
                 }

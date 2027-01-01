@@ -20,7 +20,7 @@ Download the signed APK from [Releases](https://github.com/Kcorena/Northstar/rel
 
 ### Routes and joystick
 
-The speed slider, joystick and toolbar buttons compress under your finger and spring back on release. The dial folds into a confirmation bar when you tap the stop button. It expands again when you confirm or cancel. With system animations off, controls switch instantly.
+Pressing a round button expands its outline and shrinks the icon. Steering lengthens the green arc and enlarges the arrow while the dial stays still. Dragging the handle sends a small ripple through the dial. The speed thumb grows taller on touch. The dial folds into a confirmation bar when you tap the stop button. It expands again when you confirm or cancel. With system animations off, controls switch instantly.
 
 The map follows the simulated position while walking. A fading cone and chevron show the heading on a north-up map. Drag the six-dot handle to move the joystick, or tap the arrow to return to the map.
 
@@ -28,7 +28,7 @@ Pause, resume or end a route beside the route summary. In another app, tap the j
 
 ### Pins and favorites
 
-Tap the map to drop a pin without moving the view. Choosing a search result or saved place centers it. The pin button centers the last selected point. The crosshair returns the view to your simulated position. Both ask for confirmation and only move the camera. To change your simulated position, tap **传送到此处** on the point panel and confirm the coordinates and distance. The curved arrow restores your real position after confirmation.
+Tap the map to grow a pin from its tip without moving the view. Selecting a search result or saved place pans to a nearby point or zooms out and back in for a distant one. The pin appears as the camera settles. The pin button centers the last selected point. The crosshair returns the view to your simulated position. Both ask for confirmation and only move the camera. To change your simulated position, tap **传送到此处** on the point panel and confirm the coordinates and distance. The curved arrow restores your real position after confirmation.
 
 Tap the star to save a place or route. Open **我的收藏** from the bookmark beside search. Filter by name or sort by name or saved order in either direction. **导入** (import) and **导出** (export) support all four formats below. Select a file, check the detected format and counts, then tap **确认导入** to merge it into your library. Duplicates and history are skipped.
 

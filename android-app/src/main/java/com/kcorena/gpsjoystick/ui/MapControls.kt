@@ -251,8 +251,8 @@ private fun SpeedRail(value: Float, change: (Double) -> Unit) {
             modifier = Modifier.weight(1f).feedbackOnTouch(host, pressure).semantics { contentDescription = "速度，米每秒" },
             thumb = {
                 Box(Modifier.size(14.dp, 31.dp).padding(horizontal = 2.dp).graphicsLayer {
-                    scaleX = 1f + .48f * depth
-                    scaleY = 1f - .27f * depth
+                    scaleX = 1f + .035f * depth
+                    scaleY = 1f + .39f * depth
                 }.background(Ink, CircleShape))
             },
             track = { slider ->

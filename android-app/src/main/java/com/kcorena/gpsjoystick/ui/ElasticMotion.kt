@@ -4,6 +4,7 @@ import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Path
 import android.view.MotionEvent
 import android.view.animation.LinearInterpolator
 import android.widget.ImageButton
@@ -89,6 +90,9 @@ internal class ViewSpring(private val change: (Float) -> Unit) {
 internal class ElasticButton(context: Context, private val toolbar: Boolean) : ImageButton(context) {
     private val pressure = ViewSpring { invalidate() }
     private val tint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val outline = SoftOutline()
+    private val path = Path()
+    var discColor = 0xff066553.toInt()
 
     init {
         background = null
@@ -97,21 +101,31 @@ internal class ElasticButton(context: Context, private val toolbar: Boolean) : I
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN -> if (isEnabled) pressure.press(true)
+            MotionEvent.ACTION_DOWN -> if (isEnabled) {
+                outline.renew()
+                pressure.press(true)
+            }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN -> pressure.press(false)
         }
         return super.dispatchTouchEvent(event)
     }
 
     override fun draw(canvas: Canvas) {
-        val p = pressure.value
+        val p = pressure.value.coerceIn(-.35f, 1f)
         canvas.save()
-        canvas.scale(1f + .095f * p, 1f - .24f * p, width / 2f, height / 2f)
-        if (toolbar && p > 0f) {
-            tint.color = 0xff066553.toInt()
-            tint.alpha = (38 * p).toInt()
-            canvas.drawCircle(width / 2f, height / 2f, width * .42f, tint)
+        val cx = width / 2f
+        val cy = height / 2f
+        if (!toolbar || p > 0f) {
+            tint.color = discColor
+            if (toolbar) tint.alpha = (51 * p).toInt()
+            canvas.translate(cx, cy)
+            val radius = if (toolbar) cx * .76f else cx
+            outline.trace(path, radius, p, if (toolbar) .16f else .083f)
+            canvas.drawPath(path, tint)
+            canvas.translate(-cx, -cy)
         }
+        val iconScale = 1f - .23f * p
+        canvas.scale(iconScale, iconScale, cx, cy)
         super.draw(canvas)
         canvas.restore()
     }

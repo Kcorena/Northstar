@@ -11,6 +11,8 @@ import android.graphics.Path
 import android.graphics.RadialGradient
 import android.graphics.Shader
 import android.view.View
+import android.widget.ImageView
+import androidx.compose.animation.core.FloatSpringSpec
 import kotlin.math.roundToInt
 
 private val dialGreen = 0xFF066553.toInt()
@@ -122,5 +124,48 @@ internal class HeadingView(context: Context) : View(context) {
         ink.strokeWidth = 2.5f
         ink.color = dialGreen
         drawPath(arrow, ink)
+    }
+}
+
+/** The pivot stays on the selected coordinate while the head grows upward. */
+internal class GrowingPin(context: Context) : ImageView(context) {
+    private val face = selectionPin(resources)
+    private val tipX = face.width / 2f
+    private val tipY = face.height * 53f / 54f
+    private val rise = ViewSpring { f ->
+        scaleY = f.coerceAtLeast(0f)
+        scaleX = if (f <= 1f) kotlin.math.sqrt(f.coerceAtLeast(0f)) else 1f - (f - 1f) * .32f
+    }
+    private val spring = FloatSpringSpec(.54f, 405f, .002f)
+
+    init {
+        setImageBitmap(face)
+        visibility = INVISIBLE
+        pivotX = tipX
+        pivotY = tipY
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+
+    fun anchor(x: Float, y: Float) {
+        translationX = x - tipX - left
+        translationY = y - tipY - top
+    }
+
+    fun hidePin() {
+        rise.reset()
+        visibility = INVISIBLE
+    }
+
+    fun reveal(animate: Boolean) {
+        rise.reset()
+        visibility = VISIBLE
+        scaleX = if (animate) 0f else 1f
+        scaleY = scaleX
+        if (animate) rise.animate(true, spring)
+    }
+
+    override fun onDetachedFromWindow() {
+        rise.reset()
+        super.onDetachedFromWindow()
     }
 }
