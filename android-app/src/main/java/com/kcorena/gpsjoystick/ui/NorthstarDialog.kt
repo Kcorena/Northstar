@@ -54,16 +54,14 @@ internal fun NorthstarDialog(
                     }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    FilledTonalButton(
+                    ActionButton(
                         dismiss, Modifier.weight(1f).heightIn(min = 48.dp),
-                        colors = ButtonDefaults.filledTonalButtonColors(containerColor = Color(0xFFE5F1EA), contentColor = Pine),
+                        color = Color(0xFFE5F1EA), ink = Pine,
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                     ) { Text(cancel) }
-                    if (action != null) Button(
+                    if (action != null) ActionButton(
                         confirm, Modifier.weight(1.48f).heightIn(min = 48.dp), enabled = enabled,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (destructive) Color(0xFFB13E30) else Pine, contentColor = Color.White,
-                        ),
+                        color = if (destructive) Color(0xFFB13E30) else Pine,
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                     ) { Text(action) }
                 }

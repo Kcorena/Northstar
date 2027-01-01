@@ -11,7 +11,6 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.rotate
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -73,7 +72,7 @@ internal fun LibraryPage(
     if (exporting) NorthstarDialog(R.drawable.ic_export, "导出收藏", { exporting = false }) {
         Text("${points.size} 个地点 · ${routes.size} 条路线", color = Muted)
         ExportFormat.entries.forEach { format ->
-            Surface(onClick = { exporting = false; onExport(format) },
+            PressSurface(onClick = { exporting = false; onExport(format) },
                 shape = RoundedCornerShape(16.dp), color = Color(0xFFEAF4EE)) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
                     Text(format.label, color = Pine, fontWeight = FontWeight.SemiBold)
@@ -88,12 +87,12 @@ internal fun LibraryPage(
     val listState = key(order, search, showRoutes) { rememberLazyListState() }
     val places = remember(points, order, search) { libraryItems(points, order, search) { it.name } }
     val walks = remember(routes, order, search) { libraryItems(routes, order, search) { it.name } }
-    var expanded by remember(order, search, showRoutes) { mutableStateOf<String?>(null) }
+    var expanded by rememberSaveable(order, search, showRoutes) { mutableStateOf<String?>(null) }
     fun toggle(key: String) { expanded = if (expanded == key) null else key }
     val count = if (showRoutes) routes.size else points.size
-    var previousCount by remember { mutableIntStateOf(count) }
+    var previousCount by rememberSaveable { mutableIntStateOf(count) }
     LaunchedEffect(count) {
-        if (count >= previousCount) listState.scrollToItem(0)
+        if (count > previousCount) listState.scrollToItem(0)
         previousCount = count
     }
 
@@ -125,11 +124,17 @@ internal fun LibraryPage(
                     ToolIcon(R.drawable.ic_sort, "排序，${order.label}", { sorting = true })
                     DropdownMenu(sorting, { sorting = false }, shape = RoundedCornerShape(20.dp), containerColor = Mist) {
                         LibraryOrder.entries.forEach { item ->
-                            DropdownMenuItem({ Text(item.label, color = if (order == item) Pine else Ink) }, {
+                            PressSurface({
                                 order = item
                                 prefs.edit().putString("order", item.name).apply()
                                 sorting = false
-                            }, trailingIcon = { if (item == order) Text("✓", color = Pine) })
+                            }, Modifier.padding(horizontal = 6.dp).width(144.dp)) {
+                                Row(Modifier.heightIn(min = 48.dp).padding(horizontal = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically) {
+                                    Text(item.label, Modifier.weight(1f), color = if (order == item) Pine else Ink)
+                                    if (item == order) Text("✓", color = Pine)
+                                }
+                            }
                         }
                     }
                 }
@@ -157,12 +162,14 @@ internal fun LibraryPage(
 
 @Composable
 private fun TabButton(title: String, count: Int, active: Boolean, select: () -> Unit) {
-    Column(Modifier.clickable(onClick = select)) {
-        Row(Modifier.heightIn(min = 50.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(title, color = if (active) Pine else Muted, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-            Text("  $count", color = Muted, fontSize = 12.sp)
+    PressSurface(select) {
+        Column(Modifier.padding(horizontal = 4.dp)) {
+            Row(Modifier.heightIn(min = 50.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(title, color = if (active) Pine else Muted, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Text("  $count", color = Muted, fontSize = 12.sp)
+            }
+            Box(Modifier.size(28.dp, 3.dp).background(if (active) Pine else Color.Transparent, RoundedCornerShape(3.dp)))
         }
-        Box(Modifier.size(28.dp, 3.dp).background(if (active) Pine else Color.Transparent, RoundedCornerShape(3.dp)))
     }
 }
 
@@ -176,19 +183,20 @@ private fun LibraryRow(
     Column(Modifier.fillMaxWidth().background(
         if (expanded) Color(0xFFEDF6F0) else Color.Transparent, RoundedCornerShape(22.dp),
     )) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 76.dp).clickable(
-            onClickLabel = if (route) "路线操作" else "在地图上查看",
-            onClick = if (route) toggle else use,
-        ).padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(36.dp).background(if (expanded) Color.White else Color(0xFFE4F4EB), CircleShape),
-                contentAlignment = Alignment.Center) {
-                if (route) RouteGlyph(true)
-                else Icon(painterResource(R.drawable.ic_save), null, Modifier.size(20.dp), tint = Pine)
-            }
-            Column(Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 12.dp)) {
-                Text(name, color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Medium,
-                    maxLines = if (expanded) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis)
-                if (!name.contains(detail)) Text(detail, color = Muted, fontSize = 12.sp, lineHeight = 17.sp)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            PressSurface(use, Modifier.weight(1f), onClickLabel = if (route) "预览路线" else "在地图上查看") {
+                Row(Modifier.heightIn(min = 76.dp).padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(36.dp).background(if (expanded) Color.White else Color(0xFFE4F4EB), CircleShape),
+                        contentAlignment = Alignment.Center) {
+                        if (route) RouteGlyph(true)
+                        else Icon(painterResource(R.drawable.ic_save), null, Modifier.size(20.dp), tint = Pine)
+                    }
+                    Column(Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 12.dp)) {
+                        Text(name, color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Medium,
+                            maxLines = if (expanded) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis)
+                        if (!name.contains(detail)) Text(detail, color = Muted, fontSize = 12.sp, lineHeight = 17.sp)
+                    }
+                }
             }
             RoundControl(toggle) {
                 Icon(painterResource(R.drawable.ic_disclose),
@@ -202,14 +210,14 @@ private fun LibraryRow(
             Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 @Composable fun RowScope.action(label: String, color: Color, ink: Color, click: () -> Unit) {
-                    Surface(click, Modifier.weight(1f), shape = CircleShape, color = color) {
+                    PressSurface(click, Modifier.weight(1f), shape = CircleShape, color = color) {
                         Box(Modifier.heightIn(min = 46.dp).padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
                             Text(label, color = ink, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                         }
                     }
                 }
-                action(if (route) "开始" else "查看", Pine, Color.White, use)
-                action(if (route) "编辑" else "改名", Color.White, Pine, rename)
+                action("查看", Pine, Color.White, use)
+                action(if (route) "编辑" else "重命名", Color.White, Pine, rename)
                 action("删除", Color(0xFFFBECE8), Color(0xFFA13D31)) { deleting = true }
             }
         }
@@ -223,9 +231,10 @@ private fun LibraryRow(
 
 @Composable
 private fun FileAction(icon: Int, label: String, click: () -> Unit) {
-    Column(Modifier.widthIn(min = 52.dp).heightIn(min = 48.dp).clickable(onClick = click).padding(vertical = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally) {
-        Icon(painterResource(icon), null, tint = Pine, modifier = Modifier.size(21.dp))
-        Text(label, fontSize = 11.sp, lineHeight = 14.sp, color = Pine)
+    PressSurface(click, Modifier.widthIn(min = 52.dp).heightIn(min = 48.dp)) {
+        Column(Modifier.padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(painterResource(icon), null, tint = Pine, modifier = Modifier.size(21.dp))
+            Text(label, fontSize = 11.sp, lineHeight = 14.sp, color = Pine)
+        }
     }
 }

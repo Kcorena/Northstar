@@ -40,7 +40,9 @@ You can change the plan while moving or paused. The current leg continues from t
 
 Tap the map to drop a pin without moving the camera. Choosing a search result or a saved place moves the camera to it. The pin and crosshair buttons recenter the view on the selection and the simulated position respectively. Tap **传送到此处** to change the simulated position.
 
-Tap the star to save a place or route. Each saved route has its own repeat settings. Open the bookmark next to search and expand a row with the arrow. Tap **编辑** to change the name or defaults, or **开始** to confirm moving to the start.
+Tap the star to save a place or route. Open the bookmark next to search and tap a name to see it on the map. Expand a row with the arrow to rename a place (**重命名**) or edit a route’s name and repeat settings (**编辑**).
+
+The route preview shows the one-way distance, point count and repeat settings. Tap the crosshair to fit the entire route again. **返回收藏** takes you back to your place in the list. Tap × to return to the map. Any current walk continues during preview. To switch routes, tap **开始路线**, then **传送并开始** to move to the start and begin walking.
 
 Use **Northstar 备份** to transfer places, routes and repeat settings. GPX routes, GPX tracks and KML carry names and coordinates only. Import previews the counts, skips duplicates and saves GPX track segments separately. Exported coordinates are plain text.
 

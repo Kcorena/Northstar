@@ -6,6 +6,7 @@ import com.kcorena.gpsjoystick.data.looksLikeCoordinate
 import com.kcorena.gpsjoystick.domain.GeoPoint
 import com.kcorena.gpsjoystick.domain.CameraStep
 import com.kcorena.gpsjoystick.domain.cameraStep
+import com.kcorena.gpsjoystick.domain.visibleRoute
 import com.kcorena.gpsjoystick.domain.LocationController
 import com.kcorena.gpsjoystick.domain.LocationState
 import com.kcorena.gpsjoystick.ui.routeDistance
@@ -16,6 +17,18 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class MapControlsTest {
+    @Test
+    fun routePreviewTakesPriorityWithoutReplacingDraftOrResumingAFinishedWalk() {
+        val active = listOf(origin, east)
+        val draft = listOf(origin, east, origin)
+        val preview = listOf(east, origin)
+        assertSame(preview, visibleRoute(preview, draft, active))
+        assertSame(preview, visibleRoute(preview, emptyList(), emptyList()))
+        assertSame(draft, visibleRoute(null, draft, active))
+        assertSame(active, visibleRoute(null, emptyList(), active))
+        assertTrue(visibleRoute(null, emptyList(), emptyList()).isEmpty())
+    }
+
     @Test
     fun walkAndSteeringTrackWithoutStealingPointPreviews() {
         val stopped = LocationState(GeoPoint(0.0, 0.0))

@@ -208,7 +208,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun exportLibraryBackup(format: com.kcorena.gpsjoystick.data.ExportFormat): ByteArray = library.exportBackup(format)
 
     fun useSavedRoute(saved: SavedRoute) {
-        if (saved.points.isEmpty()) return
+        if (saved.points.size < 2) return
         selectPoint(saved.points.first())
         startRoute(saved.points.drop(1), saved.plan)
     }

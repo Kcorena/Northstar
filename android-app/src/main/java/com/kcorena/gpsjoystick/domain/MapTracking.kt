@@ -2,6 +2,14 @@ package com.kcorena.gpsjoystick.domain
 
 internal enum class CameraStep { BROWSE, CENTER, TRACK, HOLD }
 
+// A preview overlays the current session. Closing it reveals the latest
+// active route or the unfinished draft, not a snapshot from when it opened.
+internal fun visibleRoute(
+    preview: List<GeoPoint>?,
+    draft: List<GeoPoint>,
+    active: List<GeoPoint>,
+): List<GeoPoint> = preview ?: draft.ifEmpty { active }
+
 internal fun cameraStep(previous: LocationState?, current: LocationState, previewing: Boolean, centered: Boolean): CameraStep {
     if (previewing) return CameraStep.BROWSE
     if (previous == null) return CameraStep.CENTER

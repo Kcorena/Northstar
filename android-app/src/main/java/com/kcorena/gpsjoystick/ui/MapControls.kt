@@ -7,11 +7,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -61,38 +58,6 @@ internal val Pine = Color(0xFF066553)
 internal val Ink = Color(0xFF103D33)
 internal val Muted = Color(0xFF506D64)
 internal val Mist = Color(0xFAFBFFFC)
-
-@Composable
-internal fun RoundControl(
-    action: () -> Unit,
-    enabled: Boolean = true,
-    fill: Color = Color.Transparent,
-    content: @Composable () -> Unit,
-) {
-    val source = remember { MutableInteractionSource() }
-    val pressed by source.collectIsPressedAsState()
-    val pressure by androidx.compose.animation.core.animateFloatAsState(
-        if (pressed && enabled) 1f else 0f,
-        animationSpec = if (pressed) ElasticMotion.press else ElasticMotion.release,
-        label = "round control",
-    )
-    Box(Modifier.size(48.dp).clickable(
-        interactionSource = source, indication = null, role = Role.Button, enabled = enabled, onClick = action,
-    ), contentAlignment = Alignment.Center) {
-        val p = pressure.coerceIn(-.24f, 1.02f)
-        val color = if (fill == Color.Transparent) Pine.copy(alpha = .16f * p.coerceIn(0f, 1f))
-            else if (enabled) fill else fill.copy(alpha = .42f)
-        Box(Modifier.size(40.dp).graphicsLayer {
-            scaleX = ElasticMotion.discScale(p)
-            scaleY = scaleX
-        }.background(color, CircleShape))
-        Box(Modifier.graphicsLayer {
-            scaleX = ElasticMotion.iconScale(p)
-            scaleY = scaleX
-            alpha = if (enabled) 1f else .48f
-        }) { content() }
-    }
-}
 
 @Composable
 internal fun ToolIcon(icon: Int, label: String, action: () -> Unit, tint: Color = Pine, enabled: Boolean = true) {
@@ -218,13 +183,14 @@ internal fun PlaceSearch(
                     })
                     LaunchedEffect(Unit) { requester.requestFocus() }
                 } else {
-                    Row(
-                        Modifier.weight(1f).heightIn(min = 50.dp).clickable { editing = true }.padding(start = 18.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(painterResource(R.drawable.ic_search), null, tint = Pine)
-                        Spacer(Modifier.width(10.dp))
-                        Text("搜索地点或坐标", color = Muted, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    PressSurface({ editing = true }, Modifier.weight(1f), shape = CircleShape) {
+                        Row(Modifier.heightIn(min = 50.dp).padding(start = 18.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(painterResource(R.drawable.ic_search), null, tint = Pine)
+                            Spacer(Modifier.width(10.dp))
+                            Text("搜索地点或坐标", color = Muted, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                     }
                     VerticalDivider(Modifier.height(21.dp))
                     ToolIcon(R.drawable.ic_save, "收藏与路线", onLibrary)
@@ -236,10 +202,10 @@ internal fun PlaceSearch(
                     message?.let { Text(it, Modifier.padding(16.dp), color = Muted) }
                     results.forEach { result ->
                         HorizontalDivider(Modifier.padding(horizontal = 18.dp))
-                        Text(result.name, Modifier.fillMaxWidth().clickable {
-                            close()
-                            onResult(result)
-                        }.padding(horizontal = 18.dp, vertical = 14.dp), color = Ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        PressSurface({ close(); onResult(result) }, Modifier.fillMaxWidth()) {
+                            Text(result.name, Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
+                                color = Ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
                     }
                     if (results.any { it.fromOsm }) {
                         Text("© OpenStreetMap contributors", Modifier.padding(16.dp), color = Muted, fontSize = 12.sp)
@@ -338,38 +304,40 @@ internal fun StatusCard(
     )
     Surface(modifier.widthIn(max = 530.dp).fillMaxWidth(), RoundedCornerShape(28.dp), Mist, shadowElevation = 6.dp) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
-            Column(
-                Modifier.fillMaxWidth().clickable(onClickLabel = if (expanded) "收起控制面板" else "展开控制面板") {
-                    expanded = !expanded
-                }.pointerInput(Unit) {
+            PressSurface(
+                { expanded = !expanded },
+                onClickLabel = if (expanded) "收起控制面板" else "展开控制面板",
+                modifier = Modifier.fillMaxWidth().pointerInput(Unit) {
                     var dy = 0f
                     detectVerticalDragGestures(
                         onDragStart = { dy = 0f },
                         onDragEnd = { if (kotlin.math.abs(dy) > 12.dp.toPx()) expanded = dy < 0 },
                     ) { _, delta -> dy += delta }
-                }.padding(horizontal = 20.dp).padding(top = 9.dp, bottom = 10.dp),
+                },
             ) {
-                Box(Modifier.align(Alignment.CenterHorizontally).size(34.dp, 4.dp).background(Color(0xFFB9CFC4), CircleShape))
-                Spacer(Modifier.height(9.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(8.dp).background(statusColor, CircleShape))
-                            Spacer(Modifier.width(7.dp))
-                            Text(status, color = statusColor, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                            if (!expanded && enabled) {
-                                Text(String.format(Locale.US, "  %.1f\u00A0m/s", state.configuredSpeedMetersPerSecond),
-                                    color = Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Column(Modifier.padding(horizontal = 20.dp).padding(top = 9.dp, bottom = 10.dp)) {
+                    Box(Modifier.align(Alignment.CenterHorizontally).size(34.dp, 4.dp).background(Color(0xFFB9CFC4), CircleShape))
+                    Spacer(Modifier.height(9.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.size(8.dp).background(statusColor, CircleShape))
+                                Spacer(Modifier.width(7.dp))
+                                Text(status, color = statusColor, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                                if (!expanded && enabled) {
+                                    Text(String.format(Locale.US, "  %.1f\u00A0m/s", state.configuredSpeedMetersPerSecond),
+                                        color = Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
                             }
+                            Text(
+                                String.format(Locale.US, "%.5f, %.5f", state.point.latitude, state.point.longitude),
+                                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                color = Muted,
+                            )
                         }
-                        Text(
-                            String.format(Locale.US, "%.5f, %.5f", state.point.latitude, state.point.longitude),
-                            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                            color = Muted,
-                        )
+                        Icon(painterResource(R.drawable.ic_course), null, Modifier.rotate(angle.toFloat()), tint = Pine)
+                        Text(String.format(Locale.US, " %03d°", angle), fontSize = 21.sp, fontWeight = FontWeight.Medium, color = Ink)
                     }
-                    Icon(painterResource(R.drawable.ic_course), null, Modifier.rotate(angle.toFloat()), tint = Pine)
-                    Text(String.format(Locale.US, " %03d°", angle), fontSize = 21.sp, fontWeight = FontWeight.Medium, color = Ink)
                 }
             }
             if (route.size >= 2) {
@@ -396,16 +364,16 @@ internal fun StatusCard(
                         val surface by animateColorAsState(
                             if (overlayVisible) Color(0xFFBAEAD6) else Color(0xFFE6F2EB), tween(150), label = "Joystick",
                         )
-                        FilledTonalButton(
+                        ActionButton(
                             onClick = onToggleOverlay, modifier = Modifier.weight(1f).feedbackOnTouch(host).heightIn(min = 48.dp),
-                            colors = ButtonDefaults.filledTonalButtonColors(containerColor = surface, contentColor = Ink),
+                            color = surface, ink = Ink,
                             contentPadding = PaddingValues(horizontal = 6.dp),
                         ) {
                             Icon(painterResource(R.drawable.ic_dial), null, Modifier.size(18.dp))
                             Spacer(Modifier.width(5.dp))
                             Text(if (overlayVisible) "收起摇杆" else "开启摇杆")
                         }
-                        Button(
+                        ActionButton(
                             onClick = { onSimulationEnabledChanged(!enabled) },
                             modifier = Modifier.weight(1.16f).heightIn(min = 48.dp),
                             contentPadding = PaddingValues(horizontal = 6.dp),

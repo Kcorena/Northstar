@@ -41,7 +41,7 @@ internal val WalkPlan.label get() = when (mode) {
 @Composable
 internal fun WalkOptions(plan: WalkPlan, status: WalkStatus, change: (WalkPlan) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    Surface({ open = true }, Modifier.fillMaxWidth().padding(top = 8.dp),
+    PressSurface({ open = true }, Modifier.fillMaxWidth().padding(top = 8.dp),
         shape = RoundedCornerShape(16.dp), color = Color(0xFFECF5EF)) {
         Row(Modifier.heightIn(min = 44.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("循环设置", color = Pine, fontSize = 14.sp, fontWeight = FontWeight.Medium)
@@ -88,7 +88,7 @@ internal fun WalkPlanDialog(
         Row(Modifier.fillMaxWidth().background(Color(0xFFE8F2EC), CircleShape).padding(4.dp)) {
             WalkMode.entries.forEach { choice ->
                 val selected = mode == choice
-                Surface({ mode = choice }, Modifier.weight(1f), shape = CircleShape,
+                PressSurface({ mode = choice }, Modifier.weight(1f), shape = CircleShape,
                     color = if (selected) Pine else Color.Transparent) {
                     Box(Modifier.heightIn(min = 44.dp), contentAlignment = Alignment.Center) {
                         Text(choice.title, color = if (selected) Color.White else Ink, fontWeight = FontWeight.Medium)

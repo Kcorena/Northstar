@@ -18,11 +18,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kcorena.gpsjoystick.R
+import com.kcorena.gpsjoystick.data.SavedRoute
 import com.kcorena.gpsjoystick.domain.GeoPoint
 import com.kcorena.gpsjoystick.domain.Geodesy
 import java.util.Locale
@@ -99,7 +103,7 @@ internal fun RouteSummary(points: List<GeoPoint>, onSave: () -> Unit, planning: 
             Text(if (planning) "多点规划" else if (points.size == 2) "两点直达" else "多点路线", color = Ink, fontWeight = FontWeight.SemiBold)
             Text("全程 $distance  ·  ${points.size - 1}\u00A0段", color = Muted, fontSize = 13.sp)
         }
-        Surface(onClick = onSave, shape = CircleShape, color = Color(0xFFE1F2E9)) {
+        PressSurface(onClick = onSave, shape = CircleShape, color = Color(0xFFE1F2E9)) {
             Row(Modifier.padding(horizontal = 13.dp).heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(painterResource(R.drawable.ic_star), "收藏路线", Modifier.size(18.dp), tint = Pine)
                 Spacer(Modifier.width(5.dp))
@@ -138,7 +142,7 @@ internal fun PointActionPanel(
                 style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 listOf(false, true).forEach { multi ->
-                    Surface(onClick = if (multi) onMulti else onDirect, modifier = Modifier.weight(1f),
+                    PressSurface(onClick = if (multi) onMulti else onDirect, modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(18.dp), color = Color(0xFFE6F2EB)) {
                         Row(Modifier.heightIn(min = 54.dp).padding(horizontal = 8.dp, vertical = 6.dp),
                             horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
@@ -150,7 +154,41 @@ internal fun PointActionPanel(
                 }
             }
             Spacer(Modifier.height(12.dp))
-            Button(onClick = onTeleport, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("传送到此处") }
+            ActionButton(onClick = onTeleport, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("传送到此处") }
+        }
+    }
+}
+
+@Composable
+internal fun SavedRoutePanel(
+    route: SavedRoute, onBack: () -> Unit, onClose: () -> Unit, onStart: () -> Unit,
+    onMapSpace: (Int) -> Unit, onFit: () -> Unit, modifier: Modifier = Modifier,
+) {
+    androidx.activity.compose.BackHandler(onBack = onBack)
+    val limit = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * .45f).dp
+    val distance = remember(route) { routeDistance(route.points) }
+    Surface(
+        modifier.widthIn(max = 530.dp).fillMaxWidth().heightIn(max = limit)
+            .onGloballyPositioned { onMapSpace(it.positionInRoot().y.toInt()) },
+        shape = RoundedCornerShape(28.dp), color = Mist, shadowElevation = 6.dp,
+    ) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                DialBadge(route.points.size > 2)
+                Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                    Text("路线预览", color = Pine, fontSize = 13.sp)
+                    Text(route.name, color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 17.sp,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+                ToolIcon(R.drawable.ic_focus, "查看完整路线", onFit)
+                ToolIcon(R.drawable.ic_close, "关闭预览", onClose)
+            }
+            Text("单程 $distance  ·  ${route.points.size} 个点  ·  ${route.plan.label}",
+                Modifier.padding(vertical = 12.dp), color = Muted, fontSize = 14.sp)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                ActionButton(onBack, Modifier.weight(1f), color = Color(0xFFE1F2E9), ink = Pine) { Text("返回收藏") }
+                ActionButton(onStart, Modifier.weight(1.2f)) { Text("开始路线") }
+            }
         }
     }
 }
@@ -179,9 +217,9 @@ internal fun MultiPointBar(
             RouteSummary(points, onSave, planning = true)
             Text("点地图或搜索，添加途经点", Modifier.padding(vertical = 12.dp), color = Muted, fontSize = 13.sp)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                TextButton(onClick = onCancel) { Text("取消") }
-                TextButton(onClick = onUndo, enabled = points.size > 2) { Text("撤销") }
-                Button(onClick = onStart, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("开始") }
+                ActionButton(onCancel, color = Color.Transparent, ink = Pine) { Text("取消") }
+                ActionButton(onUndo, enabled = points.size > 2, color = Color.Transparent, ink = Pine) { Text("撤销") }
+                ActionButton(onClick = onStart, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("开始") }
             }
         }
     }
@@ -199,13 +237,13 @@ internal fun TeleportDialog(from: GeoPoint, to: GeoPoint, routing: Boolean, dism
 @Composable
 internal fun RouteActions(running: Boolean, toggle: () -> Unit, end: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        FilledTonalButton(toggle, Modifier.weight(1f).heightIn(min = 46.dp),
-            colors = ButtonDefaults.filledTonalButtonColors(containerColor = Color(0xFFDDF2E8), contentColor = Pine),
+        ActionButton(toggle, Modifier.weight(1f).heightIn(min = 46.dp),
+            color = Color(0xFFDDF2E8), ink = Pine,
             contentPadding = PaddingValues(horizontal = 6.dp)) {
             Text(if (running) "暂停路线" else "继续路线")
         }
-        FilledTonalButton(end, Modifier.weight(1f).heightIn(min = 46.dp),
-            colors = ButtonDefaults.filledTonalButtonColors(containerColor = Color(0xFFF9EAE5), contentColor = Color(0xFFA13D31)),
+        ActionButton(end, Modifier.weight(1f).heightIn(min = 46.dp),
+            color = Color(0xFFF9EAE5), ink = Color(0xFFA13D31),
             contentPadding = PaddingValues(horizontal = 6.dp)) {
             Icon(painterResource(R.drawable.ic_end_route), null, Modifier.size(16.dp))
             Spacer(Modifier.width(5.dp))

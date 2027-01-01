@@ -30,6 +30,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,6 +61,7 @@ import com.kcorena.gpsjoystick.location.DeliveryStatus
 import com.kcorena.gpsjoystick.location.LocationPublishingService
 import com.kcorena.gpsjoystick.ui.NorthstarTheme
 import com.kcorena.gpsjoystick.ui.PointActionPanel
+import com.kcorena.gpsjoystick.ui.SavedRoutePanel
 import com.kcorena.gpsjoystick.ui.selectionPin
 import org.maplibre.android.style.layers.SymbolLayer
 import org.maplibre.android.style.layers.PropertyFactory.iconImage
@@ -88,7 +91,9 @@ import com.kcorena.gpsjoystick.ui.GrowingPin
 import com.kcorena.gpsjoystick.domain.searchDuration
 import com.kcorena.gpsjoystick.domain.CameraStep
 import com.kcorena.gpsjoystick.domain.cameraStep
+import com.kcorena.gpsjoystick.domain.visibleRoute
 import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.style.layers.FillLayer
@@ -180,6 +185,60 @@ class MainActivity : ComponentActivity() {
 
     private var multiPointDraft by mutableStateOf<List<GeoPoint>>(emptyList())
     private var showLibrary by mutableStateOf(false)
+    private var routePreview by mutableStateOf<SavedRoute?>(null)
+    private var beforePreview: CameraPosition? = null
+    private var previewSpace = 0
+
+    // Browsing a favorite only replaces the drawing. Leave the current walk,
+    // draft waypoints and pin intact until the user confirms a new route.
+    private fun previewSavedRoute(saved: SavedRoute) {
+        if (saved.points.size < 2) {
+            Toast.makeText(this, "路线至少需要两个点", Toast.LENGTH_SHORT).show()
+            return
+        }
+        routePreview = saved
+        previewSpace = 0
+        selectionId++
+        marker.hidePin()
+        map?.cancelTransitions()
+        beforePreview = map?.cameraPosition
+        setTracking(false)
+        positionHeading()
+        updateRouteOverlay(viewModel.activeRoute.value)
+    }
+
+    private fun fitPreview() {
+        val saved = routePreview ?: return
+        val ready = map ?: return
+        if (routeSource == null || previewSpace <= 0 || mapView.width == 0 || mapView.height == 0) return
+        val density = resources.displayMetrics.density
+        val space = previewSpace.coerceAtMost(mapView.height)
+        val side = minOf((40 * density).toInt(), mapView.width / 5)
+        val top = minOf((86 * density).toInt(), space / 3)
+        val bottom = mapView.height - space + minOf((34 * density).toInt(), space / 5)
+        val coords = saved.points.map { LatLng(it.latitude, it.longitude) }
+        val bounds = LatLngBounds.Builder().includes(coords).build()
+        val camera = if (coords.all { it == coords.first() }) null else
+            ready.getCameraForLatLngBounds(bounds, intArrayOf(side, top, side, bottom), 0.0, 0.0)
+        val target = camera ?: CameraPosition.Builder().target(coords.first()).zoom(16.0)
+            .padding(doubleArrayOf(0.0, top.toDouble(), 0.0, bottom.toDouble())).build()
+        val update = CameraUpdateFactory.newCameraPosition(target)
+        ready.cancelTransitions()
+        if (ValueAnimator.areAnimatorsEnabled()) ready.easeCamera(update, 450)
+        else ready.moveCamera(update)
+    }
+
+    private fun closePreview(backToLibrary: Boolean) {
+        routePreview = null
+        map?.cancelTransitions()
+        beforePreview?.let { map?.moveCamera(CameraUpdateFactory.newCameraPosition(it)) }
+        beforePreview = null
+        if (pinnedPoint != null) marker.reveal(animate = false)
+        updateRouteOverlay(viewModel.activeRoute.value)
+        updateMapMarker(viewModel.state.value)
+        showLibrary = backToLibrary
+    }
+
     private var pendingRouteAction by mutableStateOf<List<GeoPoint>?>(null)
     private val overlayPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
@@ -298,6 +357,16 @@ class MainActivity : ComponentActivity() {
                         onEndRoute = viewModel::cancelRoute,
                         multiPointDraft = multiPointDraft,
                         showLibrary = showLibrary,
+                        preview = routePreview,
+                        onPreviewRoute = ::previewSavedRoute,
+                        onClosePreview = ::closePreview,
+                        onMapSpace = { height ->
+                            if (previewSpace != height) {
+                                previewSpace = height
+                                fitPreview()
+                            }
+                        },
+                        onFitPreview = ::fitPreview,
                         pendingRouteAction = pendingRouteAction,
                         activeRoute = activeRoute,
                         walkPlan = viewModel.walkPlan.collectAsStateWithLifecycle().value,
@@ -371,11 +440,16 @@ class MainActivity : ComponentActivity() {
                                 travelTo(saved.point, 0.0)
                             } else previewPoint(saved.point, search = true)
                         },
-                        onUseSavedRoute = { saved ->
+                        onUseSavedRoute = start@{ saved ->
+                            if (routePreview !== saved) return@start
+                            routePreview = null
+                            beforePreview = null
+                            map?.cancelTransitions()
                             pin(null)
                             pendingMapPoint = null
                             multiPointDraft = emptyList()
                             viewModel.useSavedRoute(saved)
+                            updateRouteOverlay(viewModel.activeRoute.value)
                             centerCurrent()
                         },
                         onRenamePoint = viewModel::renamePoint,
@@ -497,6 +571,7 @@ class MainActivity : ComponentActivity() {
             readyMap.addOnCameraIdleListener { positionHeading() }
             mapView.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> positionHeading() }
             readyMap.addOnMapClickListener { coordinate ->
+                if (routePreview != null) return@addOnMapClickListener true
                 val point = GeoPoint(coordinate.latitude, coordinate.longitude)
                 if (multiPointDraft.isNotEmpty()) {
                     multiPointDraft = multiPointDraft + point
@@ -556,6 +631,12 @@ class MainActivity : ComponentActivity() {
                 )
                 style.addImage("route-flag", selectionPin(resources, destination = true))
                 style.addLayer(
+                    CircleLayer("route-origin", RouteSourceId)
+                        .withFilter(Expression.has("origin"))
+                        .withProperties(circleRadius(6f), circleColor("#066553".toColorInt()),
+                            circleStrokeColor("#FFFFFF".toColorInt()), circleStrokeWidth(2f)),
+                )
+                style.addLayer(
                     SymbolLayer("route-destination", RouteSourceId)
                         .withFilter(Expression.has("destination"))
                         .withProperties(
@@ -564,6 +645,7 @@ class MainActivity : ComponentActivity() {
                         ),
                 )
                 updateRouteOverlay(viewModel.activeRoute.value)
+                fitPreview()
                 if (pinnedPoint != null && selectionId == 0L) marker.reveal(animate = false)
                 updateMapMarker(viewModel.state.value)
             }
@@ -598,7 +680,8 @@ class MainActivity : ComponentActivity() {
     private fun updateMapMarker(state: LocationState) {
         val ready = map ?: return
         if (routeSource == null) return
-        val step = cameraStep(lastDisplay, state, pendingMapPoint != null || multiPointDraft.isNotEmpty(), tracking)
+        val browsing = routePreview != null || pendingMapPoint != null || multiPointDraft.isNotEmpty()
+        val step = cameraStep(lastDisplay, state, browsing, tracking)
         heading.visibility = android.view.View.VISIBLE
         heading.rotation = state.bearingDegrees.toFloat()
         when (step) {
@@ -631,7 +714,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun updateRouteOverlay(points: List<GeoPoint>) {
-        val displayPoints = if (multiPointDraft.isNotEmpty()) multiPointDraft else points
+        val displayPoints = visibleRoute(routePreview?.points, multiPointDraft, points)
         if (displayPoints.size < 2) {
             routeSource?.setGeoJson(FeatureCollection.fromFeatures(emptyArray()))
             return
@@ -640,6 +723,7 @@ class MainActivity : ComponentActivity() {
         val features = mutableListOf(Feature.fromGeometry(LineString.fromLngLats(coordinates)))
         features += coordinates.mapIndexed { index, coordinate ->
             Feature.fromGeometry(coordinate).apply {
+                if (index == 0 && routePreview != null) addBooleanProperty("origin", true)
                 if (index == coordinates.lastIndex) addBooleanProperty("destination", true)
             }
         }
@@ -647,6 +731,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun moveMapCamera(point: GeoPoint) {
+        if (routePreview != null) return
         setTracking(false)
         jumpTo(LatLng(point.latitude, point.longitude), 15.5)
     }
@@ -725,6 +810,11 @@ private fun NorthstarScreen(
     onEndRoute: () -> Unit,
     multiPointDraft: List<GeoPoint>,
     showLibrary: Boolean,
+    preview: SavedRoute?,
+    onPreviewRoute: (SavedRoute) -> Unit,
+    onClosePreview: (Boolean) -> Unit,
+    onMapSpace: (Int) -> Unit,
+    onFitPreview: () -> Unit,
     pendingRouteAction: List<GeoPoint>?,
     activeRoute: List<GeoPoint>,
     walkPlan: WalkPlan,
@@ -768,20 +858,25 @@ private fun NorthstarScreen(
     onDismissRouteAction: () -> Unit,
 ) {
     var teleportTarget by remember { mutableStateOf<GeoPoint?>(null) }
-    var savedRouteTarget by remember { mutableStateOf<SavedRoute?>(null) }
+    val libraryState = rememberSaveableStateHolder()
+    var confirmStart by remember(preview) { mutableStateOf(false) }
     teleportTarget?.let { target ->
         com.kcorena.gpsjoystick.ui.TeleportDialog(
             state.point, target, activeRoute.isNotEmpty(), { teleportTarget = null },
         ) { teleportTarget = null; onTeleport(target) }
     }
-    savedRouteTarget?.let { route ->
+    if (confirmStart && preview != null) {
         NorthstarDialog(
-            R.drawable.ic_course, "前往路线起点？", { savedRouteTarget = null },
-            "传送并开始", { savedRouteTarget = null; onUseSavedRoute(route) },
-        ) { Text("将传送到「${route.name}」的起点并开始行走。走法为${route.plan.label}。") }
+            R.drawable.ic_course, "前往路线起点？", { confirmStart = false },
+            "传送并开始", { confirmStart = false; onUseSavedRoute(preview) },
+        ) {
+            Text("将传送到「${preview.name}」的起点并开始行走。走法为${preview.plan.label}。")
+            if (activeRoute.isNotEmpty()) Text("这会结束当前路线。")
+            if (multiPointDraft.isNotEmpty()) Text("这会放弃当前的多点规划。")
+        }
     }
     var favoriteDraft by remember { mutableStateOf<FavoriteDraft?>(null) }
-    if (showLibrary) {
+    if (showLibrary || preview != null) {
         com.kcorena.gpsjoystick.ui.KeepDialogClear()
     }
     Scaffold(containerColor = Color.Transparent) { padding ->
@@ -791,6 +886,14 @@ private fun NorthstarScreen(
                 .fillMaxSize()
                 .padding(padding),
         ) {
+            if (preview != null) {
+                SavedRoutePanel(
+                    preview, onBack = { onClosePreview(true) }, onClose = { onClosePreview(false) },
+                    onStart = { confirmStart = true }, onMapSpace = onMapSpace, onFit = onFitPreview,
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp),
+                )
+                return@Box
+            }
             PlaceSearch(
                 onClear = onClear,
                 onLibrary = onOpenLibrary,
@@ -886,11 +989,12 @@ private fun NorthstarScreen(
     }
     if (showLibrary) {
         LibraryDialog(
+            stateHolder = libraryState,
             points = savedPoints,
             routes = savedRoutes,
             onDismiss = onCloseLibrary,
             onUsePoint = onUseSavedPoint,
-            onUseRoute = { savedRouteTarget = it },
+            onUseRoute = onPreviewRoute,
             onRenamePoint = onRenamePoint,
             onEditRoute = onEditRoute,
             onDeletePoint = onDeletePoint,
@@ -915,6 +1019,7 @@ private fun NorthstarScreen(
 
 @Composable
 private fun LibraryDialog(
+    stateHolder: SaveableStateHolder,
     points: List<SavedPoint>,
     routes: List<SavedRoute>,
     onDismiss: () -> Unit,
@@ -930,12 +1035,14 @@ private fun LibraryDialog(
     var renamePoint by rememberSaveable { mutableStateOf<String?>(null) }
     var renameRoute by rememberSaveable { mutableStateOf<String?>(null) }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        com.kcorena.gpsjoystick.ui.LibraryPage(
-            points, routes, onDismiss,
-            { onUsePoint(it); onDismiss() }, { onUseRoute(it); onDismiss() },
-            { renamePoint = it }, { renameRoute = it },
-            onDeletePoint, onDeleteRoute, onImportBackup, onExportBackup,
-        )
+        stateHolder.SaveableStateProvider("library") {
+            com.kcorena.gpsjoystick.ui.LibraryPage(
+                points, routes, onDismiss,
+                { onUsePoint(it); onDismiss() }, { onUseRoute(it); onDismiss() },
+                { renamePoint = it }, { renameRoute = it },
+                onDeletePoint, onDeleteRoute, onImportBackup, onExportBackup,
+            )
+        }
     }
     renamePoint?.let { id ->
         NameDialog(
