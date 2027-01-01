@@ -39,7 +39,8 @@ class ElasticMotionTest {
         assertTrue(shape.getValueFromNanos(165_000_000L, 0f, 1f, 0f) > 1.1f)
         assertTrue(shape.getValueFromNanos(165_000_000L, 1f, 0f, 0f) < -.1f)
         val release = ElasticMotion.release
-        assertTrue(release.getValueFromNanos(125_000_000L, 1f, 0f, 0f) < -.1f)
+        val rebound = (100..225 step 5).minOf { release.getValueFromNanos(it * 1_000_000L, 1f, 0f, 0f) }
+        assertTrue(rebound in -.22f..-.1f)
         assertTrue(release.getValueFromNanos(45_000_000L, 0f, 0f, 22f) > .3f)
     }
 }

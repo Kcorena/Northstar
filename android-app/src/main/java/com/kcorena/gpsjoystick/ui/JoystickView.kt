@@ -5,18 +5,18 @@ import android.content.Context
 import android.os.SystemClock
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
-import android.graphics.Shader
 import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
 import com.kcorena.gpsjoystick.domain.JoystickMath
 import com.kcorena.gpsjoystick.domain.JoystickMath.CENTER_RADIUS
-import com.kcorena.gpsjoystick.domain.JoystickMath.INNER_RADIUS
 import kotlin.math.hypot
+import kotlin.math.sin
+import kotlin.math.cos
 import kotlin.math.min
+import kotlin.math.PI
 import kotlin.math.roundToInt
 
 /** The face and hit regions share the same 120-unit coordinate system. */
@@ -30,9 +30,6 @@ class JoystickView @JvmOverloads constructor(
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
     }
-    private val face = LinearGradient(
-        -30f, -55f, 23f, 55f, 0xfcffffff.toInt(), 0xe5ebf7f1.toInt(), Shader.TileMode.CLAMP,
-    )
     private val play = Path().apply {
         moveTo(-5f, -8f)
         quadTo(-5f, -10f, -3f, -9f)
@@ -58,8 +55,12 @@ class JoystickView @JvmOverloads constructor(
     private var pressing = false
     private var touchBearing = 0.0
     private val edgePath = Path()
-    private val outline = SoftOutline()
-    private val wave = DragWave()
+    private val wave = DialMotion()
+    private var canToggle = false
+    private var downX = 0f
+    private var downY = 0f
+    private val rimPress = androidx.compose.animation.core.FloatSpringSpec(.84f, 1024f, .002f)
+    private val rimRelease = androidx.compose.animation.core.FloatSpringSpec(.84f, 529f, .002f)
 
     internal fun onWindowDrag(dx: Float, dy: Float) {
         if (confirming || !ValueAnimator.areAnimatorsEnabled()) return
@@ -72,7 +73,6 @@ class JoystickView @JvmOverloads constructor(
         if (wave.active) postInvalidateOnAnimation()
     }
 
-    private val depthPaint = DiscLighting()
     private val centerPressure = ViewSpring { invalidate() }
     private val rimPressure = ViewSpring { invalidate() }
     internal var onMorph: ((Float) -> Unit)? = null
@@ -85,8 +85,8 @@ class JoystickView @JvmOverloads constructor(
     internal fun showConfirmation(open: Boolean) {
         confirming = open
         if (open) {
-            wave.reset()
             press(false)
+            wave.reset()
             holdRim(false)
         }
         importantForAccessibility = if (open) IMPORTANT_FOR_ACCESSIBILITY_NO else IMPORTANT_FOR_ACCESSIBILITY_YES
@@ -137,21 +137,23 @@ class JoystickView @JvmOverloads constructor(
         wave.advance(SystemClock.uptimeMillis())
         if (wave.active) postInvalidateOnAnimation()
         val moving = wave.active && shape == 0f
-        if (moving) outline.trace(edgePath, w, 0f, 0f, wave)
+        if (moving) {
+            edgePath.rewind()
+            repeat(144) { i ->
+                val a = (i * PI / 72).toFloat()
+                val radius = w + wave.offset(a)
+                val x = radius * sin(a)
+                val y = -radius * cos(a)
+                if (i == 0) edgePath.moveTo(x, y) else edgePath.lineTo(x, y)
+            }
+            edgePath.close()
+        }
         paint.style = Paint.Style.FILL
-        paint.color = 0x21114235
-        save()
-        translate(0f, 1.7f)
+        paint.color = 0xfffbfffc.toInt()
         if (moving) drawPath(edgePath, paint) else drawRoundRect(-w, -h, w, h, h, h, paint)
-        restore()
-        paint.color = Color.WHITE
-        paint.shader = face
-        if (moving) drawPath(edgePath, paint) else drawRoundRect(-w, -h, w, h, h, h, paint)
-        paint.shader = null
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = 1f
-        paint.color = if (shape > 0f) Color.argb(255, 255 - (49 * shape).toInt(),
-            255 - (27 * shape).toInt(), 255 - (38 * shape).toInt()) else Color.WHITE
+        paint.color = 0xffcde4da.toInt()
         if (moving) drawPath(edgePath, paint)
         else drawRoundRect(-w + .5f, -h + .5f, w - .5f, h - .5f, h, h, paint)
         val progress = shape.coerceIn(0f, 1f)
@@ -172,36 +174,62 @@ class JoystickView @JvmOverloads constructor(
                 index % 4 == 0 -> -44f
                 else -> -47f
             }
-            val drift = if (moving) wave.offset(index, 2) * .52f else 0f
+            val drift = if (moving) wave.offset((index * PI / 24).toFloat()) * .60f else 0f
             drawLine(0f, -50f - drift, 0f, start - drift, paint)
             rotate(7.5f)
         }
         restore()
         paint.color = 0xff087259.toInt()
         paint.style = Paint.Style.FILL
-        drawCircle(0f, -54f - wave.offset(0) * .82f, 1.45f, paint)
+        drawCircle(0f, -54f - wave.offset(0f) * .82f, 1.45f, paint)
         save()
-        rotate(direction)
-        // Extend the arc symmetrically around the selected bearing. The compass
-        // behind it and the touch coordinates do not change while steering.
-        val sweep = 38f + 32f * rim
-        if (moving) translate(0f, -wave.offset(JoystickMath.displayDegrees(bearingDegrees) * 48 / 360, 4) * .53f)
+        val a = Math.toRadians(direction.toDouble()).toFloat()
+        val tangent = if (steering) 0f else wave.arrowTurn(a)
+        val lift = wave.arrowLift(a)
+        val left = wave.extent(true, rim)
+        val right = wave.extent(false, rim)
+        val arcRadius = 44f + .54f * wave.offset(a) + .76f * lift + .63f * rim
+        rotate(direction + .86f * tangent)
         paint.style = Paint.Style.STROKE
-        paint.strokeWidth = 16f
+        paint.strokeWidth = 16f + 1.5f * rim
         paint.color = 0xff066553.toInt()
-        drawArc(-44f, -44f, 44f, 44f, -90f - sweep / 2, sweep, false, paint)
-        val arrow = 1f + .42f * rim
+        drawArc(-arcRadius, -arcRadius, arcRadius, arcRadius, -90f - left, left + right, false, paint)
+        val clearance = arcRadius - paint.strokeWidth / 2
+        rotate(.46f * tangent)
+        translate(0f, 44f - arcRadius - .27f * lift)
+        rotate(.85f * tangent, 0f, -44f)
+        val arrow = 1f + .4f * rim
         scale(arrow, arrow, 0f, -44f)
         paint.strokeWidth = 2.6f
         paint.color = Color.WHITE
         drawPath(chevron, paint)
         restore()
-        val depth = centerPressure.value.coerceIn(-.35f, 1f)
+        val depth = centerPressure.value.coerceIn(-.24f, 1.02f)
+        wave.measureHub(depth, clearance)
         paint.style = Paint.Style.FILL
-        outline.trace(edgePath, CENTER_RADIUS, depth, CENTER_GROWTH, wave, 9, .32f)
-        depthPaint.draw(this, edgePath, CENTER_RADIUS, 0xff075e50.toInt(), depth)
-        translate(0f, 1.5f * depth)
-        val icon = 1f - .26f * depth
+        paint.color = 0xff066553.toInt()
+        save()
+        translate(wave.faceX, wave.faceY)
+        rotate(wave.rotation)
+        val rx = wave.major
+        val ry = wave.minor
+        if (wave.crown < .001f) {
+            drawOval(-rx, -ry, rx, ry, paint)
+        } else {
+            val shoulder = (rx - ry) * wave.crown
+            val front = rx - shoulder
+            val handle = (rx + shoulder) * (.552285f - .025f * wave.crown)
+            val tail = ry * (.552285f - .108f * wave.crown)
+            edgePath.rewind()
+            edgePath.arcTo(shoulder - front, -ry, rx, ry, -90f, 180f, true)
+            edgePath.cubicTo(shoulder - handle, ry, -rx, tail, -rx, 0f)
+            edgePath.cubicTo(-rx, -tail, shoulder - handle, -ry, shoulder, -ry)
+            edgePath.close()
+            drawPath(edgePath, paint)
+        }
+        restore()
+        translate(wave.iconX, wave.iconY)
+        val icon = ElasticMotion.iconScale(depth)
         scale(icon, icon)
         paint.color = Color.WHITE
         if (running) {
@@ -214,14 +242,15 @@ class JoystickView @JvmOverloads constructor(
 
     private fun press(down: Boolean) {
         if (pressing == down) return
-        if (down) outline.renew()
+        if (!down) wave.pull(0f, 0f, SystemClock.uptimeMillis())
         pressing = down
         centerPressure.press(down)
     }
 
     private fun holdRim(active: Boolean) {
         steering = active
-        rimPressure.press(active)
+        if (!active) wave.endTurn()
+        rimPressure.animate(active, if (active) rimPress else rimRelease)
     }
 
     override fun onDetachedFromWindow() {
@@ -243,19 +272,26 @@ class JoystickView @JvmOverloads constructor(
             MotionEvent.ACTION_DOWN -> {
                 if (routeLocked && radius > CENTER_RADIUS) return true
                 holdRim(JoystickMath.isRing(radius))
-                press(radius <= CENTER_RADIUS)
+                downX = dx
+                downY = dy
+                canToggle = radius <= CENTER_RADIUS
+                press(canToggle)
                 if (!steering && !pressing) return false
                 controlPress()
                 if (steering) turn(dx, dy)
             }
             MotionEvent.ACTION_MOVE -> {
                 if (steering && radius >= CENTER_RADIUS) turn(dx, dy)
-                if (pressing && radius > INNER_RADIUS) press(false)
+                if (radius > JoystickMath.INNER_RADIUS) canToggle = false
+                if (pressing && ValueAnimator.areAnimatorsEnabled()) {
+                    wave.pull(dx - downX, dy - downY, SystemClock.uptimeMillis())
+                    postInvalidateOnAnimation()
+                }
             }
             MotionEvent.ACTION_UP -> {
                 if (steering && radius >= CENTER_RADIUS) turn(dx, dy)
                 if (pressing || steering) controlRelease()
-                val toggle = pressing && radius <= CENTER_RADIUS
+                val toggle = canToggle && pressing && radius <= CENTER_RADIUS
                 holdRim(false)
                 press(false)
                 invalidate()
@@ -274,6 +310,7 @@ class JoystickView @JvmOverloads constructor(
         if (routeLocked || confirming) return
         touchBearing = JoystickMath.bearingFromScreenVector(dx, dy)
         // Keep the released frame at the finger's bearing even before the service replies.
+        if (ValueAnimator.areAnimatorsEnabled()) wave.steer(touchBearing.toFloat(), SystemClock.uptimeMillis())
         bearingDegrees = touchBearing
         onBearingChanged?.invoke(touchBearing)
         invalidate()

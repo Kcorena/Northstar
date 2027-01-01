@@ -10,6 +10,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -61,9 +63,41 @@ internal val Muted = Color(0xFF506D64)
 internal val Mist = Color(0xFAFBFFFC)
 
 @Composable
+internal fun RoundControl(
+    action: () -> Unit,
+    enabled: Boolean = true,
+    fill: Color = Color.Transparent,
+    content: @Composable () -> Unit,
+) {
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val pressure by androidx.compose.animation.core.animateFloatAsState(
+        if (pressed && enabled) 1f else 0f,
+        animationSpec = if (pressed) ElasticMotion.press else ElasticMotion.release,
+        label = "round control",
+    )
+    Box(Modifier.size(48.dp).clickable(
+        interactionSource = source, indication = null, role = Role.Button, enabled = enabled, onClick = action,
+    ), contentAlignment = Alignment.Center) {
+        val p = pressure.coerceIn(-.24f, 1.02f)
+        val color = if (fill == Color.Transparent) Pine.copy(alpha = .16f * p.coerceIn(0f, 1f))
+            else if (enabled) fill else fill.copy(alpha = .42f)
+        Box(Modifier.size(40.dp).graphicsLayer {
+            scaleX = ElasticMotion.discScale(p)
+            scaleY = scaleX
+        }.background(color, CircleShape))
+        Box(Modifier.graphicsLayer {
+            scaleX = ElasticMotion.iconScale(p)
+            scaleY = scaleX
+            alpha = if (enabled) 1f else .48f
+        }) { content() }
+    }
+}
+
+@Composable
 internal fun ToolIcon(icon: Int, label: String, action: () -> Unit, tint: Color = Pine, enabled: Boolean = true) {
-    IconButton(onClick = action, enabled = enabled) {
-        Icon(painterResource(icon), label, tint = if (enabled) tint else Muted.copy(alpha = .55f))
+    RoundControl(action, enabled) {
+        Icon(painterResource(icon), label, tint = if (enabled) tint else Muted)
     }
 }
 

@@ -18,6 +18,12 @@ Download the signed APK from [Releases](https://github.com/Kcorena/Northstar/rel
 4. Tap the status row or swipe down on it to collapse the panel. Tap again or swipe up to bring the speed control back.
 5. Tap **停止虚拟定位** to restore normal location updates. Pausing keeps the simulated position active. Closing the joystick only hides the overlay.
 
+### Resizing the joystick
+
+Tap the diagonal arrows above the dial. Use **−** and **+** to change the size in 10% steps from 80% to 160%. The circular arrow restores 100%. Tap **✓** to return to the toolbar. The size is saved automatically. Drag the six dots to reposition the joystick.
+
+The white arrow shows the current heading. Only the green arc trails behind as you turn. [Compare all seven joystick prototypes](https://kcorena.github.io/Northstar-Motion/) in a browser.
+
 ### Repeating a route
 
 Start a route, then tap **循环设置** on the map. Enter a total from 1 to 999 or use the stepper. Each one-way traversal counts as one trip, including the current trip.

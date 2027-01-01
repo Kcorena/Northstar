@@ -14,6 +14,7 @@ import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.core.content.edit
 import com.kcorena.gpsjoystick.MainActivity
 import com.kcorena.gpsjoystick.NorthstarApplication
@@ -27,6 +28,17 @@ class JoystickOverlayController(
     private val windowManager = context.getSystemService(WindowManager::class.java)
     private val preferences = context.getSharedPreferences("joystick_overlay", Context.MODE_PRIVATE)
     private var container: FrameLayout? = null
+    private var percent = DialSize.clamp(preferences.getInt("size_percent", 100))
+    private var sizing = false
+    private var resizeCenter = 0
+    private var resizeTop = 0
+    private val side get() = dp(DialSize.diameter(percent))
+    private val span get() = maxOf(side + dp(12), dp(when {
+        sizing -> 224
+        (joystick?.routeLocked ?: app.activeRoute.value.isNotEmpty()) -> 172
+        else -> 132
+    }))
+    private val size get() = side + dp(52)
     private var stopPrompt: LinearLayout? = null
     private var closingPrompt = false
     private val dismissStop = Runnable { dismissStopPrompt() }
@@ -38,8 +50,7 @@ class JoystickOverlayController(
         if (container != null) return true
         if (!Settings.canDrawOverlays(context)) return false
 
-        val size = dp(172)
-        val span = dp(132)
+        sizing = false
         val joystickView = JoystickView(context).apply {
             id = R.id.virtual_joystick
             bearingDegrees = app.controller.state.value.bearingDegrees
@@ -72,6 +83,14 @@ class JoystickOverlayController(
         layout.findViewById<View>(R.id.overlay_end_route).setOnClickListener {
             confirmRouteStop(layout)
         }
+        joystickView.layoutParams = joystickView.layoutParams.apply { width = side; height = side }
+        layout.findViewById<View>(R.id.overlay_resize).setOnClickListener {
+            if (stopPrompt == null) setSizing(true)
+        }
+        layout.findViewById<View>(R.id.size_smaller).setOnClickListener { changeSize(percent - 10) }
+        layout.findViewById<View>(R.id.size_larger).setOnClickListener { changeSize(percent + 10) }
+        layout.findViewById<View>(R.id.size_restore).setOnClickListener { changeSize(100) }
+        layout.findViewById<View>(R.id.size_done).setOnClickListener { setSizing(false) }
         val dragHandle = layout.findViewById<View>(R.id.joystick_drag_handle)
 
         val metrics = context.resources.displayMetrics
@@ -89,7 +108,7 @@ class JoystickOverlayController(
             y = preferences.getInt("y", (metrics.heightPixels / 2 - size / 2).coerceAtLeast(0))
                 .coerceIn(0, (metrics.heightPixels - size).coerceAtLeast(0))
         }
-        installDragHandler(dragHandle, params, size, span)
+        installDragHandler(dragHandle, params)
         if (app.foregroundDialogs.value > 0) layout.visibility = View.GONE
         try {
             windowManager.addView(layout, params)
@@ -106,10 +125,59 @@ class JoystickOverlayController(
         return true
     }
 
+    private fun setSizing(open: Boolean) {
+        val layout = container ?: return
+        val params = parameters ?: return
+        if (open) {
+            resizeCenter = params.x + params.width / 2
+            resizeTop = params.y
+        }
+        sizing = open
+        layout.findViewById<View>(R.id.overlay_tools).visibility = if (open) View.GONE else View.VISIBLE
+        layout.findViewById<View>(R.id.size_tools).visibility = if (open) View.VISIBLE else View.GONE
+        refreshSize(keepAnchor = true)
+    }
+
+    private fun changeSize(value: Int) {
+        if (!sizing || stopPrompt != null) return
+        percent = DialSize.clamp(value)
+        refreshSize()
+        preferences.edit { putInt("size_percent", percent) }
+    }
+
+    private fun refreshSize(keepAnchor: Boolean = sizing) {
+        val layout = container ?: return
+        val params = parameters ?: return
+        val metrics = context.resources.displayMetrics
+        val nextWidth = span
+        val nextHeight = size
+        params.x = if (keepAnchor) DialSize.anchor(resizeCenter, 0, nextWidth, metrics.widthPixels)
+            else DialSize.anchor(params.x, params.width, nextWidth, metrics.widthPixels)
+        params.y = (if (keepAnchor) resizeTop else params.y).coerceIn(0, maxOf(0, metrics.heightPixels - nextHeight))
+        params.width = nextWidth
+        params.height = nextHeight
+        joystick?.let { dial ->
+            dial.layoutParams = dial.layoutParams.apply { width = side; height = side }
+        }
+        layout.findViewById<TextView>(R.id.size_value).text = "$percent%"
+        fun enabled(id: Int, active: Boolean) {
+            layout.findViewById<View>(id).apply {
+                isEnabled = active
+                alpha = if (active) 1f else .32f
+            }
+        }
+        enabled(R.id.size_smaller, percent > DialSize.MIN)
+        enabled(R.id.size_larger, percent < DialSize.MAX)
+        enabled(R.id.size_restore, percent != 100)
+        windowManager.updateViewLayout(layout, params)
+        if (!sizing) preferences.edit { putInt("x", params.x); putInt("y", params.y) }
+    }
+
     // The confirm target is below the stop key, so a double tap cannot end a route.
     private fun confirmRouteStop(layout: FrameLayout) {
         val route = app.activeRoute.value
-        if (route.isEmpty() || stopPrompt != null) return
+        if (route.isEmpty() || stopPrompt != null || sizing) return
+        fun scaled(units: Int) = (side * units / 120f).roundToInt()
         val dial = joystick ?: return
         val prompt = LinearLayout(context).apply {
             gravity = Gravity.CENTER
@@ -122,32 +190,33 @@ class JoystickOverlayController(
                 setImageResource(icon)
                 contentDescription = label
                 discColor = fill
-                setPadding(dp(11), dp(11), dp(11), dp(11))
+                setPadding(scaled(11), scaled(11), scaled(11), scaled(11))
                 scaleType = ImageView.ScaleType.FIT_CENTER
                 setOnClickListener { click() }
             }
-            prompt.addView(button, LinearLayout.LayoutParams(dp(48), dp(48)))
+            prompt.addView(button, LinearLayout.LayoutParams(scaled(48), scaled(48)))
             return button
         }
         val cancel = action(R.drawable.ic_close, "取消结束路线", 0xFFE5F1EA.toInt()) { dismissStopPrompt() }
-        prompt.addView(View(context), dp(8), 1)
+        prompt.addView(View(context), scaled(8), 1)
         val confirm = action(R.drawable.ic_confirm, "确认结束路线", 0xFFB13E30.toInt()) {
             if (!closingPrompt && stopPrompt === prompt && route === app.activeRoute.value) app.cancelRoute()
             dismissStopPrompt()
         }
         stopPrompt = prompt
         closingPrompt = false
+        layout.findViewById<View>(R.id.overlay_resize).isEnabled = false
         layout.findViewById<View>(R.id.overlay_end_route).isEnabled = false
-        layout.addView(prompt, FrameLayout.LayoutParams(dp(116), dp(60), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
-            topMargin = dp(52)
+        layout.addView(prompt, FrameLayout.LayoutParams(scaled(116), scaled(60), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
+            topMargin = dp(46) + scaled(6)
         })
         // The background is always the dial itself. Only the button faces split
         // apart as the circular face flattens into a capsule.
         dial.onMorph = { value ->
             val p = ElasticMotion.faceProgress(value)
-            val spread = ElasticMotion.buttonOffset(p) * context.resources.displayMetrics.density
+            val spread = ElasticMotion.buttonOffset(p) * side / 120f
             prompt.alpha = ((value - .32f) / .53f).coerceIn(0f, 1f)
-            prompt.translationY = dp(24) * (1f - p)
+            prompt.translationY = scaled(24) * (1f - p)
             cancel.translationX = -spread
             confirm.translationX = spread
             cancel.scaleX = ElasticMotion.buttonWidth(p)
@@ -177,6 +246,7 @@ class JoystickOverlayController(
         joystick?.onMorph = null
         container?.removeView(prompt)
         container?.findViewById<View>(R.id.overlay_end_route)?.isEnabled = true
+        container?.findViewById<View>(R.id.overlay_resize)?.isEnabled = true
         stopPrompt = null
     }
 
@@ -201,8 +271,10 @@ class JoystickOverlayController(
 
     fun updateRoute(active: Boolean) {
         dismissStopPrompt()
+        val changed = joystick?.routeLocked != active
         joystick?.routeLocked = active
         container?.findViewById<View>(R.id.overlay_end_route)?.visibility = if (active) View.VISIBLE else View.GONE
+        if (changed) refreshSize()
     }
 
     fun updateState(bearingDegrees: Double, running: Boolean) {
@@ -212,7 +284,7 @@ class JoystickOverlayController(
         }
     }
 
-    private fun installDragHandler(handle: View, params: WindowManager.LayoutParams, size: Int, span: Int) {
+    private fun installDragHandler(handle: View, params: WindowManager.LayoutParams) {
         var downRawX = 0f
         var downRawY = 0f
         var startX = 0
@@ -234,7 +306,7 @@ class JoystickOverlayController(
                         .coerceIn(0, (metrics.widthPixels - span).coerceAtLeast(0))
                     params.y = (startY + (event.rawY - downRawY).roundToInt())
                         .coerceIn(0, (metrics.heightPixels - size).coerceAtLeast(0))
-                    joystick?.onWindowDrag((params.x - oldX) / metrics.density, (params.y - oldY) / metrics.density)
+                    joystick?.onWindowDrag((params.x - oldX) * 120f / side, (params.y - oldY) * 120f / side)
                     container?.let { windowManager.updateViewLayout(it, params) }
                     true
                 }
@@ -268,7 +340,8 @@ internal fun createOverlay(context: Context, joystickView: JoystickView, onRetur
             bottomMargin = dp(6)
         },
     )
-    val tools = LinearLayout(context).apply {
+    fun toolbar(viewId: Int) = LinearLayout(context).apply {
+        id = viewId
         gravity = Gravity.CENTER
         background = GradientDrawable().apply {
             cornerRadius = dp(24).toFloat()
@@ -276,19 +349,44 @@ internal fun createOverlay(context: Context, joystickView: JoystickView, onRetur
             setStroke(dp(1), Color.argb(150, 182, 207, 198))
         }
     }
-    fun control(viewId: Int, icon: Int, label: String) = ElasticButton(context, toolbar = true).apply {
+    val tools = toolbar(R.id.overlay_tools)
+    val sizing = toolbar(R.id.size_tools).apply { visibility = View.GONE }
+    fun control(viewId: Int, icon: Int, label: String, bar: LinearLayout = tools) = ElasticButton(context, toolbar = true).apply {
         id = viewId
         setImageResource(icon)
         scaleType = ImageView.ScaleType.CENTER
         contentDescription = label
-        tools.addView(this, LinearLayout.LayoutParams(dp(41), dp(44)))
+        bar.addView(this, LinearLayout.LayoutParams(dp(41), dp(44)))
     }
     control(R.id.overlay_return_to_app, R.drawable.ic_return_map, "返回地图")
         .setOnClickListener { onReturn() }
     control(R.id.overlay_end_route, R.drawable.ic_end_route, "结束路线").apply {
         visibility = if (joystickView.routeLocked) View.VISIBLE else View.GONE
     }
+    control(R.id.overlay_resize, R.drawable.ic_dial_size, "调整摇杆大小")
     control(R.id.joystick_drag_handle, R.drawable.ic_drag, "拖动摇杆")
+    control(R.id.size_smaller, R.drawable.ic_dial_minus, "缩小摇杆", sizing)
+    sizing.addView(TextView(context).apply {
+        id = R.id.size_value
+        gravity = Gravity.CENTER
+        setTextColor(0xff12594c.toInt())
+        setAutoSizeTextTypeUniformWithConfiguration(10, 14, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+        setSingleLine()
+        accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+    }, LinearLayout.LayoutParams(dp(52), dp(44)))
+    control(R.id.size_larger, R.drawable.ic_dial_plus, "放大摇杆", sizing)
+    control(R.id.size_restore, R.drawable.ic_dial_reset, "恢复默认大小 100%", sizing)
+    control(R.id.size_done, R.drawable.ic_dial_done, "完成大小调整", sizing)
+    layout.addView(sizing, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, dp(44), Gravity.TOP or Gravity.CENTER_HORIZONTAL))
     layout.addView(tools, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, dp(44), Gravity.TOP or Gravity.CENTER_HORIZONTAL))
     return layout
+}
+
+internal object DialSize {
+    const val MIN = 80
+    const val MAX = 160
+    fun clamp(value: Int) = value.coerceIn(MIN, MAX)
+    fun diameter(percent: Int) = 120 * clamp(percent) / 100
+    fun anchor(x: Int, oldWidth: Int, width: Int, screen: Int) =
+        (x + oldWidth / 2 - width / 2).coerceIn(0, maxOf(0, screen - width))
 }

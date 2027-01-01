@@ -3,10 +3,7 @@ package com.kcorena.gpsjoystick.ui
 import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
-import android.graphics.LinearGradient
-import android.graphics.Shader
 import android.graphics.Paint
-import android.graphics.Path
 import android.view.MotionEvent
 import android.view.animation.LinearInterpolator
 import android.widget.ImageButton
@@ -14,8 +11,10 @@ import androidx.compose.animation.core.FloatSpringSpec
 import kotlin.math.roundToLong
 
 internal object ElasticMotion {
-    val press = FloatSpringSpec(.88f, 1650f, .002f)
-    val release = FloatSpringSpec(.42f, 710f, .002f)
+    fun iconScale(p: Float) = 1f - .19f * p
+    fun discScale(p: Float) = 1f + .0644f * p
+    val press = FloatSpringSpec(.82f, 1089f, .002f)
+    val release = FloatSpringSpec(.46f, 441f, .002f)
     val shape = FloatSpringSpec(.42f, 340f, .002f)
 
     // Both shapes share a top edge near the toolbar. Allow a little more bounce
@@ -88,59 +87,10 @@ internal class ViewSpring(private val change: (Float) -> Unit) {
     }
 }
 
-// Keep the highlight and the lower lip on the same contour as the face.
-internal class DiscLighting {
-    private val ink = Paint(Paint.ANTI_ALIAS_FLAG)
-    private var size = 0f
-    private lateinit var light: LinearGradient
-
-    fun draw(canvas: Canvas, path: Path, radius: Float, fill: Int, pressure: Float) {
-        if (size != radius) {
-            size = radius
-            light = LinearGradient(-.18f * radius, -radius, .18f * radius, radius,
-                intArrayOf(0x60ffffff, 0x0cffffff, 0x0000241c, 0x66001d17),
-                floatArrayOf(0f, .37f, .62f, 1f), Shader.TileMode.CLAMP)
-        }
-        val p = pressure.coerceIn(0f, 1f)
-        canvas.save()
-        ink.style = Paint.Style.FILL
-        ink.color = 0xff09251c.toInt()
-        for (i in 3 downTo 1) {
-            canvas.save()
-            canvas.translate(0f, radius * (.043f + .029f * i + .02f * p))
-            val scale = 1f + i * .012f
-            canvas.scale(scale, scale)
-            ink.alpha = (12 + 18 * p).toInt()
-            canvas.drawPath(path, ink)
-            canvas.restore()
-        }
-        canvas.translate(0f, radius * .081f)
-        ink.color = fill
-        canvas.drawPath(path, ink)
-        ink.color = 0x54001a15
-        canvas.drawPath(path, ink)
-        canvas.translate(0f, radius * (-.081f + .041f * pressure))
-        ink.color = fill
-        canvas.drawPath(path, ink)
-        ink.shader = light
-        ink.alpha = (104 + 135 * p).toInt()
-        canvas.drawPath(path, ink)
-        ink.shader = null
-        ink.style = Paint.Style.STROKE
-        ink.strokeWidth = radius * .034f
-        ink.color = 0x42ffffff
-        canvas.drawPath(path, ink)
-        canvas.restore()
-    }
-}
-
 // Deform only the drawing. The drag handle and the confirmation hit areas stay fixed.
 internal class ElasticButton(context: Context, private val toolbar: Boolean) : ImageButton(context) {
-    private val lighting = DiscLighting()
     private val pressure = ViewSpring { invalidate() }
     private val tint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val outline = SoftOutline()
-    private val path = Path()
     var discColor = 0xff066553.toInt()
 
     init {
@@ -151,7 +101,6 @@ internal class ElasticButton(context: Context, private val toolbar: Boolean) : I
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> if (isEnabled) {
-                outline.renew()
                 pressure.press(true)
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN -> pressure.press(false)
@@ -164,23 +113,11 @@ internal class ElasticButton(context: Context, private val toolbar: Boolean) : I
         canvas.save()
         val cx = width / 2f
         val cy = height / 2f
-        if (!toolbar || p > 0f) {
-            tint.color = discColor
-            canvas.translate(cx, cy)
-            val radius = if (toolbar) cx * .76f else cx
-            outline.trace(path, radius, p, if (toolbar) .16f else .083f)
-            if (toolbar) {
-                canvas.translate(0f, radius * .1f)
-                tint.alpha = (40 * p).toInt()
-                canvas.drawPath(path, tint)
-                canvas.translate(0f, -radius * .1f)
-                tint.alpha = (58 * p).toInt()
-                canvas.drawPath(path, tint)
-            } else lighting.draw(canvas, path, radius, discColor, p)
-            canvas.translate(-cx, -cy)
-        }
-        val iconScale = 1f - .23f * p
-        canvas.translate(0f, cy * .046f * p)
+        tint.color = discColor
+        if (toolbar) tint.alpha = (46 * p.coerceIn(0f, 1f)).toInt()
+        val radius = minOf(cx, cy) * if (toolbar) .8f else .93f
+        canvas.drawCircle(cx, cy, radius * ElasticMotion.discScale(p), tint)
+        val iconScale = ElasticMotion.iconScale(p)
         canvas.scale(iconScale, iconScale, cx, cy)
         super.draw(canvas)
         canvas.restore()

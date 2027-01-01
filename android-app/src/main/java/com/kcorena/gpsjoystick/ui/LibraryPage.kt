@@ -190,7 +190,7 @@ private fun LibraryRow(
                     maxLines = if (expanded) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis)
                 if (!name.contains(detail)) Text(detail, color = Muted, fontSize = 12.sp, lineHeight = 17.sp)
             }
-            IconButton(toggle) {
+            RoundControl(toggle) {
                 Icon(painterResource(R.drawable.ic_disclose),
                     if (expanded) "收起操作" else "展开操作", Modifier.size(19.dp).rotate(turn), tint = Pine)
             }

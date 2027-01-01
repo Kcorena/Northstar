@@ -4,4 +4,12 @@
     <item name="joystick_drag_handle" type="id" />
     <item name="overlay_return_to_app" type="id" />
     <item name="overlay_end_route" type="id" />
+    <item name="overlay_resize" type="id" />
+    <item name="overlay_tools" type="id" />
+    <item name="size_tools" type="id" />
+    <item name="size_smaller" type="id" />
+    <item name="size_larger" type="id" />
+    <item name="size_restore" type="id" />
+    <item name="size_done" type="id" />
+    <item name="size_value" type="id" />
 </resources>

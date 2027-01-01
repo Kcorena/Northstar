@@ -101,13 +101,8 @@ internal fun WalkPlanDialog(
                 Text("总趟数", Modifier.weight(1f), color = Ink)
                 @Composable fun adjust(delta: Int, symbol: String) {
                     val next = trips + delta
-                    FilledTonalIconButton(
-                        { count = next.toString() }, enabled = next in 1..999,
-                        colors = IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = Color(0xFFD7EFE3), contentColor = Pine,
-                        ),
-                    ) {
-                        Text(symbol, fontSize = 21.sp)
+                    RoundControl({ count = next.toString() }, next in 1..999, Color(0xFFD7EFE3)) {
+                        Text(symbol, fontSize = 21.sp, color = Pine)
                     }
                 }
                 adjust(-1, "−")
