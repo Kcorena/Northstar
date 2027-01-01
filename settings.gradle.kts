@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "GpsJoystick"
+rootProject.name = "Northstar"
 include(":android-app")
