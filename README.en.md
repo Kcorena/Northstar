@@ -1,4 +1,4 @@
-![Northstar · Location testing for Android](docs/media/banner.png)
+![Northstar · GPS simulation for Android](docs/media/banner.en.png)
 
 [**Download APK**](https://github.com/Kcorena/Northstar/releases/latest) · [简体中文](README.md) · [Build from source](#build-from-source) · [Report an issue](https://github.com/Kcorena/Northstar/issues)
 

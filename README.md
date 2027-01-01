@@ -1,4 +1,4 @@
-![Northstar · Android 虚拟定位与路线测试](docs/media/banner.png)
+![Northstar · Android 虚拟定位与路线模拟](docs/media/banner.png)
 
 [**下载 APK**](https://github.com/Kcorena/Northstar/releases/latest) · [English](README.en.md) · [从源码构建](#从源码构建) · [反馈问题](https://github.com/Kcorena/Northstar/issues)
 
