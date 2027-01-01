@@ -1,12 +1,24 @@
-<img src="docs/northstar.svg" alt="" width="88" align="right">
+![Northstar · Location testing for Android](docs/media/banner.png)
 
-# Northstar
+[**Download APK**](https://github.com/Kcorena/Northstar/releases/latest) · [简体中文](README.md) · [Build from source](#build-from-source) · [Report an issue](https://github.com/Kcorena/Northstar/issues)
 
-[简体中文](README.md) · **English** · [Download APK](https://github.com/Kcorena/Northstar/releases/latest)
+[![Latest release](https://img.shields.io/github/v/release/Kcorena/Northstar?label=APK&color=08785F)](https://github.com/Kcorena/Northstar/releases/latest) ![Android 9+](https://img.shields.io/badge/Android-9%2B-17564B) ![ARM64](https://img.shields.io/badge/ABI-arm64--v8a-17564B) ![Root required](https://img.shields.io/badge/Root-required-164655)
 
-Northstar simulates location on an Android test device. Pick a point on the map, follow a route at a set speed, or switch to the app you're testing and steer with a floating joystick.
+**Northstar** lets you walk a test route on a rooted Android device. Set a course on the map, switch to the app you’re testing, and pause or resume from the floating joystick. End the route to steer manually. Save it to repeat the same trip after a code change.
 
-**Requires root and a 64-bit ARM device.** Android 16 is the primary test platform. The app currently uses Simplified Chinese.
+**Requires root and a 64-bit ARM device.** The interface is in Simplified Chinese. Most testing has been on Android 16.
+
+| Steer and change speed | Preview a saved route | Search saved places |
+| :---: | :---: | :---: |
+| [![Steering and changing speed](docs/media/joystick.gif)](docs/media/map.png) | [![Seven waypoints along Darling Harbour](docs/media/route.png)](docs/media/route.png) | [![Saved places in Sydney](docs/media/library.png)](docs/media/library.png) |
+
+Local UI simulation using sample data from Sydney, Australia. The map is a static backdrop. [Still image](docs/media/map.png) · [Map credits](#installation-and-data)
+
+## What you can test
+
+- **Manual movement** — Set a heading with the outer ring. Tap the center to pause or resume. Drag the speed slider from 0.5 to 5.0 m/s.
+- **Repeated trips** — Connect two or more points. Walk once, alternate directions, or jump back to the start after each pass. Set up to 999 trips.
+- **Route sharing** — Import and export GPX routes, GPX tracks and KML. Northstar backups also keep repeat settings.
 
 ## First run
 
@@ -52,7 +64,7 @@ Use **Northstar 备份** to transfer places, routes and repeat settings. GPX rou
 
 - The package ID is `com.kcorena.gpsjoystick`. Public releases have a dedicated signing key. If a local test build uses the same package ID, export your library first. Android cannot install an update signed with a different key.
 - The map needs an internet connection. [MapLibre](https://maplibre.org/) renders the Positron basemap from [OpenFreeMap](https://openfreemap.org/), with data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). Typing matches saved places immediately. After a 220 ms pause, Android’s geocoder supplies suggestions where available and may send the query over the network. The keyboard search key submits a separate search to [Nominatim](https://nominatim.openstreetmap.org/). Coordinates are parsed locally.
-- Northstar uses location permission to read the actual position, root to run the location service, and overlay permission for the floating joystick. Support varies across Android builds.
+- Northstar uses root to start the location service and overlay permission to show the joystick. As of 0.3.10, it no longer requests Android’s approximate or precise location permissions.
 
 ## Roadmap
 

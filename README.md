@@ -1,12 +1,24 @@
-<img src="docs/northstar.svg" alt="" width="88" align="right">
+![Northstar · Android 虚拟定位与路线测试](docs/media/banner.png)
 
-# Northstar
+[**下载 APK**](https://github.com/Kcorena/Northstar/releases/latest) · [English](README.en.md) · [从源码构建](#从源码构建) · [反馈问题](https://github.com/Kcorena/Northstar/issues)
 
-**简体中文** · [English](README.en.md) · [下载 APK](https://github.com/Kcorena/Northstar/releases/latest)
+[![Latest release](https://img.shields.io/github/v/release/Kcorena/Northstar?label=APK&color=08785F)](https://github.com/Kcorena/Northstar/releases/latest) ![Android 9+](https://img.shields.io/badge/Android-9%2B-17564B) ![ARM64](https://img.shields.io/badge/ABI-arm64--v8a-17564B) ![Root required](https://img.shields.io/badge/Root-required-164655)
 
-Northstar 是一款用于 Android 真机测试的虚拟定位工具。你可以在地图上选点、按指定速度走完一条路线，也可以切换到待测应用，用悬浮摇杆随时调整方向。
+**Northstar** 是一款 Android 虚拟定位工具。你可以在地图上画一条路线，切到待测应用观察位置变化。想临时换个方向，结束路线后直接拨动悬浮摇杆。下次回归测试，打开收藏就能重走同一条路线。
 
-**需要 Root 和 64 位 ARM 设备。** 主要测试环境为 Android 16。应用界面为简体中文。
+**需要 Root 和 64 位 ARM 设备。** 目前仅提供简体中文界面，主要在 Android 16 上测试。
+
+| 摇杆转向与调速 | 收藏路线预览 | 地点管理 |
+| :---: | :---: | :---: |
+| [![拖动摇杆外圈转向，再调节速度](docs/media/joystick.gif)](docs/media/map.png) | [![达令港东岸七点路线，往返四趟](docs/media/route.png)](docs/media/route.png) | [![收藏页中的悉尼地标](docs/media/library.png)](docs/media/library.png) |
+
+以上为本地模拟画面，使用悉尼示例数据和静态底图。[查看静态图](docs/media/map.png) · [地图来源](#安装与数据)
+
+## 适合哪些测试
+
+- **手动改变位置**　拨动外圈调整方向，点中心暂停或继续。速度从 0.5 到 5.0 m/s，每档相差 0.5 m/s。
+- **重复走同一条路线**　选两个或多个点，按顺序直线连接。支持单程、往返和回到起点重走，最多 999 趟。
+- **复用测试数据**　可导入和导出 GPX 路线、GPX 轨迹与 KML。要保留循环设置，请用 Northstar 备份。
 
 ## 第一次使用
 
@@ -52,7 +64,7 @@ Northstar 是一款用于 Android 真机测试的虚拟定位工具。你可以�
 
 - 软件包名为 `com.kcorena.gpsjoystick`。公开版有独立签名。若已有同包名的本地测试版，请先导出收藏，签名不同的 APK 无法直接覆盖。
 - 打开地图需要网络。地图由 [MapLibre](https://maplibre.org/) 渲染，使用 [OpenFreeMap](https://openfreemap.org/) 的 Positron 底图，地图数据 © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)。输入时先匹配收藏，停顿 220 毫秒后通过 Android 系统地址服务查找建议。该服务可能联网，结果取决于设备。按键盘搜索键会向 [Nominatim](https://nominatim.openstreetmap.org/) 查询地址。坐标输入在本机解析。
-- 读取真实位置需要位置权限。Root 用于启动定位进程，悬浮窗权限仅用于显示摇杆。不同系统对定位服务的限制有所不同。
+- Root 用于启动定位进程，悬浮窗权限用于显示摇杆。自 0.3.10 起，应用不再申请 Android 的粗略或精确位置权限。
 
 ## 后续计划
 
