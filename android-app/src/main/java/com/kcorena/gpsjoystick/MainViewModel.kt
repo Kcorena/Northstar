@@ -76,7 +76,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             SessionMode.OFF -> return
             SessionMode.STOPPING -> { setSimulationEnabled(false); return }
             SessionMode.FAILED -> {
-                app.updateDeliveryStatus(DeliveryStatus.StopFailed("上次未能确认停止，请重试"))
+                app.updateDeliveryStatus(DeliveryStatus.StopFailed(R.string.last_stop))
                 return
             }
             SessionMode.ON -> Unit
@@ -136,7 +136,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun selectCoordinateText(value: String): String? {
-        val point = CoordinateParser.parse(value) ?: return "请输入有效的纬度, 经度"
+        val point = CoordinateParser.parse(value) ?: return tr(R.string.coordinates)
         selectPoint(point)
         return null
     }
@@ -170,7 +170,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (looksLikeCoordinate(query)) return
         searchJob = viewModelScope.launch {
             delay(220L)
-            if (local.isEmpty()) mutableSearchMessage.value = "正在查找地点…"
+            if (local.isEmpty()) mutableSearchMessage.value = tr(R.string.looking)
             val addresses = try {
                 suggestions.lookup(query)
             } catch (cancelled: CancellationException) {
@@ -181,7 +181,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (!isActive) return@launch
             val matches = (local + addresses).distinctBy { it.point }.take(6)
             mutableSearchResults.value = matches
-            mutableSearchMessage.value = if (matches.isEmpty()) "暂无建议，可按搜索键查找" else null
+            mutableSearchMessage.value = if (matches.isEmpty()) tr(R.string.no_suggestions) else null
         }
     }
 
@@ -194,20 +194,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         if (looksLikeCoordinate(query)) {
-            mutableSearchMessage.value = "请输入有效的纬度和经度"
+            mutableSearchMessage.value = tr(R.string.bad_coords)
             return
         }
-        mutableSearchMessage.value = "正在搜索…"
+        mutableSearchMessage.value = tr(R.string.searching)
         searchJob = viewModelScope.launch {
             val response = withContext(Dispatchers.IO) { runCatching { geocoding.search(query) } }
             response
                 .onSuccess { results ->
                     mutableSearchResults.value = results
-                    mutableSearchMessage.value = if (results.isEmpty()) "没有找到结果" else null
+                    mutableSearchMessage.value = if (results.isEmpty()) tr(R.string.no_results) else null
                 }
                 .onFailure { error ->
                     mutableSearchResults.value = emptyList()
-                    mutableSearchMessage.value = error.message ?: "地址搜索失败"
+                    mutableSearchMessage.value = error.message ?: tr(R.string.search_failed)
                 }
         }
     }

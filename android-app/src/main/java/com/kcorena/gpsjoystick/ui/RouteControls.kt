@@ -1,5 +1,8 @@
 package com.kcorena.gpsjoystick.ui
 
+import com.kcorena.gpsjoystick.AppLanguage
+
+import com.kcorena.gpsjoystick.tr
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.Brush
@@ -100,14 +103,14 @@ internal fun RouteSummary(points: List<GeoPoint>, onSave: () -> Unit, planning: 
         DialBadge(planning || points.size > 2)
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
-            Text(if (planning) "多点规划" else if (points.size == 2) "两点直达" else "多点路线", color = Ink, fontWeight = FontWeight.SemiBold)
-            Text("全程 $distance  ·  ${points.size - 1}\u00A0段", color = Muted, fontSize = 13.sp)
+            Text(if (planning) tr(R.string.plan_route) else if (points.size == 2) tr(R.string.direct) else tr(R.string.multi), color = Ink, fontWeight = FontWeight.SemiBold)
+            Text(distanceAndLegs(distance, points.size - 1), color = Muted, fontSize = 13.sp)
         }
         PressSurface(onClick = onSave, shape = CircleShape, color = Color(0xFFE1F2E9)) {
             Row(Modifier.padding(horizontal = 13.dp).heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(painterResource(R.drawable.ic_star), "收藏路线", Modifier.size(18.dp), tint = Pine)
+                Icon(painterResource(R.drawable.ic_star), tr(R.string.save_route), Modifier.size(18.dp), tint = Pine)
                 Spacer(Modifier.width(5.dp))
-                Text("收藏", color = Pine, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                Text(tr(R.string.favorite), color = Pine, fontSize = 14.sp, fontWeight = FontWeight.Medium)
             }
         }
     }
@@ -131,11 +134,11 @@ internal fun PointActionPanel(
                 DialBadge()
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("选中地点", color = Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                    Text("相距 ${routeDistance(listOf(currentPoint, point))}", color = Pine, fontSize = 13.sp)
+                    Text(tr(R.string.selected_place), color = Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                    Text(tr(R.string.away, routeDistance(listOf(currentPoint, point))), color = Pine, fontSize = 13.sp)
                 }
-                ToolIcon(R.drawable.ic_star, "收藏地点", onFavorite)
-                ToolIcon(R.drawable.ic_close, "关闭", onDismiss)
+                ToolIcon(R.drawable.ic_star, tr(R.string.save_place), onFavorite)
+                ToolIcon(R.drawable.ic_close, tr(R.string.close), onDismiss)
             }
             Text(String.format(Locale.US, "%.6f°   %.6f°", point.latitude, point.longitude),
                 Modifier.padding(vertical = 12.dp), color = Muted, fontSize = 14.sp,
@@ -148,13 +151,13 @@ internal fun PointActionPanel(
                             horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                             RouteGlyph(multi)
                             Spacer(Modifier.width(8.dp))
-                            Text(if (multi) "多点规划" else "两点直达", color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                            Text(if (multi) tr(R.string.plan_route) else tr(R.string.direct), color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                         }
                     }
                 }
             }
             Spacer(Modifier.height(12.dp))
-            ActionButton(onClick = onTeleport, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("传送到此处") }
+            ActionButton(onClick = onTeleport, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(tr(R.string.teleport_here)) }
         }
     }
 }
@@ -176,18 +179,18 @@ internal fun SavedRoutePanel(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 DialBadge(route.points.size > 2)
                 Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                    Text("路线预览", color = Pine, fontSize = 13.sp)
+                    Text(tr(R.string.preview), color = Pine, fontSize = 13.sp)
                     Text(route.name, color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 17.sp,
                         maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
-                ToolIcon(R.drawable.ic_focus, "查看完整路线", onFit)
-                ToolIcon(R.drawable.ic_close, "关闭预览", onClose)
+                ToolIcon(R.drawable.ic_focus, tr(R.string.route_fit), onFit)
+                ToolIcon(R.drawable.ic_close, tr(R.string.close_preview), onClose)
             }
-            Text("单程 $distance  ·  ${route.points.size} 个点  ·  ${route.plan.label}",
+            Text(AppLanguage.quantity(R.plurals.preview_summary, route.points.size, distance, route.plan.label),
                 Modifier.padding(vertical = 12.dp), color = Muted, fontSize = 14.sp)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                ActionButton(onBack, Modifier.weight(1f), color = Color(0xFFE1F2E9), ink = Pine) { Text("返回收藏") }
-                ActionButton(onStart, Modifier.weight(1.2f)) { Text("开始路线") }
+                ActionButton(onBack, Modifier.weight(1f), color = Color(0xFFE1F2E9), ink = Pine) { Text(tr(R.string.back_library)) }
+                ActionButton(onStart, Modifier.weight(1.2f)) { Text(tr(R.string.start_route)) }
             }
         }
     }
@@ -196,11 +199,11 @@ internal fun SavedRoutePanel(
 @Composable
 internal fun RouteActionDialog(points: List<GeoPoint>, onDismiss: () -> Unit, onFavorite: () -> Unit) {
     NorthstarDialog(
-        R.drawable.ic_course, if (points.size == 2) "两点直达" else "多点路线", onDismiss,
-        "收藏路线", onFavorite, cancel = "返回地图",
+        R.drawable.ic_course, if (points.size == 2) tr(R.string.direct) else tr(R.string.multi), onDismiss,
+        tr(R.string.save_route), onFavorite, cancel = tr(R.string.back_map),
     ) {
-        Text("全程 ${routeDistance(points)}  ·  ${points.size - 1}\u00A0段", color = Ink)
-        listOf("起点" to points.first(), "终点" to points.last()).forEach { (label, point) ->
+        Text(distanceAndLegs(routeDistance(points), points.size - 1), color = Ink)
+        listOf(tr(R.string.origin) to points.first(), tr(R.string.destination) to points.last()).forEach { (label, point) ->
             Text(String.format(Locale.US, "%s   %.5f, %.5f", label, point.latitude, point.longitude))
         }
     }
@@ -215,11 +218,11 @@ internal fun MultiPointBar(
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 10.dp, bottom = 16.dp)) {
             PanelGrip()
             RouteSummary(points, onSave, planning = true)
-            Text("点地图或搜索，添加途经点", Modifier.padding(vertical = 12.dp), color = Muted, fontSize = 13.sp)
+            Text(tr(R.string.add_points), Modifier.padding(vertical = 12.dp), color = Muted, fontSize = 13.sp)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                ActionButton(onCancel, color = Color.Transparent, ink = Pine) { Text("取消") }
-                ActionButton(onUndo, enabled = points.size > 2, color = Color.Transparent, ink = Pine) { Text("撤销") }
-                ActionButton(onClick = onStart, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("开始") }
+                ActionButton(onCancel, color = Color.Transparent, ink = Pine) { Text(tr(R.string.cancel)) }
+                ActionButton(onUndo, enabled = points.size > 2, color = Color.Transparent, ink = Pine) { Text(tr(R.string.undo)) }
+                ActionButton(onClick = onStart, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text(tr(R.string.start)) }
             }
         }
     }
@@ -227,10 +230,10 @@ internal fun MultiPointBar(
 
 @Composable
 internal fun TeleportDialog(from: GeoPoint, to: GeoPoint, routing: Boolean, dismiss: () -> Unit, confirm: () -> Unit) {
-    NorthstarDialog(R.drawable.ic_course, "传送虚拟位置？", dismiss, "确认传送", confirm) {
-        Text("距当前位置 ${routeDistance(listOf(from, to))}")
+    NorthstarDialog(R.drawable.ic_course, tr(R.string.teleport_title), dismiss, tr(R.string.teleport), confirm) {
+        Text(tr(R.string.distance_from, routeDistance(listOf(from, to))))
         Coordinates(to)
-        if (routing) Text("传送会结束当前路线。", color = MaterialTheme.colorScheme.error)
+        if (routing) Text(tr(R.string.end_on_teleport), color = MaterialTheme.colorScheme.error)
     }
 }
 
@@ -240,14 +243,17 @@ internal fun RouteActions(running: Boolean, toggle: () -> Unit, end: () -> Unit)
         ActionButton(toggle, Modifier.weight(1f).heightIn(min = 46.dp),
             color = Color(0xFFDDF2E8), ink = Pine,
             contentPadding = PaddingValues(horizontal = 6.dp)) {
-            Text(if (running) "暂停路线" else "继续路线")
+            Text(if (running) tr(R.string.pause_route) else tr(R.string.resume_route))
         }
         ActionButton(end, Modifier.weight(1f).heightIn(min = 46.dp),
             color = Color(0xFFF9EAE5), ink = Color(0xFFA13D31),
             contentPadding = PaddingValues(horizontal = 6.dp)) {
             Icon(painterResource(R.drawable.ic_end_route), null, Modifier.size(16.dp))
             Spacer(Modifier.width(5.dp))
-            Text("结束路线")
+            Text(tr(R.string.end_route))
         }
     }
 }
+
+private fun distanceAndLegs(distance: String, legs: Int) =
+    AppLanguage.quantity(R.plurals.distance_legs, legs, distance)

@@ -61,7 +61,13 @@ class NorthstarApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        AppLanguage.refresh(this)
         MapLibre.getInstance(this)
+    }
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        AppLanguage.refresh(this)
     }
 
     fun updateDeliveryStatus(status: DeliveryStatus) {

@@ -1,5 +1,6 @@
 package com.kcorena.gpsjoystick.location
 
+import com.kcorena.gpsjoystick.R
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
@@ -26,7 +27,7 @@ internal fun waitingForDevice(deadline: String, now: Long): Boolean {
 internal data class DevicePosition(
     val point: GeoPoint? = null,
     val bearing: Float? = null,
-    val message: String = "等待真实定位",
+    @androidx.annotation.StringRes val message: Int = R.string.waiting_for_fix,
     val receivedAt: Long = 0L,
     val preciseSource: Boolean = false,
 ) {
@@ -86,8 +87,8 @@ internal class DeviceLocator(private val context: Context) {
     @SuppressLint("MissingPermission")
     fun listen(lastVirtual: GeoPoint, report: (DevicePosition) -> Unit) {
         clear()
-        if (!permitted()) return report(DevicePosition(message = "未授权显示真实位置"))
-        if (!manager.isLocationEnabled) return report(DevicePosition(message = "系统定位未开启"))
+        if (!permitted()) return report(DevicePosition(message = R.string.permission_missing))
+        if (!manager.isLocationEnabled) return report(DevicePosition(message = R.string.provider_off))
         val since = SystemClock.elapsedRealtimeNanos()
         val sinceWall = System.currentTimeMillis()
         var lastFix = 0L
@@ -95,7 +96,7 @@ internal class DeviceLocator(private val context: Context) {
         var lastSatellite = 0L
         var repeated = false
         val timeout = Runnable {
-            report(DevicePosition(message = if (repeated) "仍收到上次虚拟位置" else "未收到新的真实位置"))
+            report(DevicePosition(message = if (repeated) R.string.stale_fix else R.string.no_fix))
         }
         fun accept(position: DevicePosition) {
             repeated = false
@@ -114,7 +115,7 @@ internal class DeviceLocator(private val context: Context) {
                 val point = runCatching { GeoPoint(location.latitude, location.longitude) }.getOrNull() ?: return
                 if (repeatsSimulation(point, lastVirtual, location.accuracy)) {
                     if (!repeated && lastFix == 0L && lastSatellite == 0L) {
-                        report(DevicePosition(message = "已过滤上次虚拟位置"))
+                        report(DevicePosition(message = R.string.filtered))
                     }
                     repeated = true
                     return
@@ -125,13 +126,13 @@ internal class DeviceLocator(private val context: Context) {
                 val course = location.bearing.takeIf {
                     location.hasBearing() && it.isFinite() && (!location.hasSpeed() || location.speed > .4f)
                 }
-                accept(DevicePosition(point, course, "系统定位", preciseSource = location.provider == LocationManager.GPS_PROVIDER))
+                accept(DevicePosition(point, course, R.string.system_fix, preciseSource = location.provider == LocationManager.GPS_PROVIDER))
             }
 
             override fun onProviderDisabled(provider: String) {
                 if (active === this && !manager.isLocationEnabled) {
                     handler.removeCallbacks(timeout)
-                    report(DevicePosition(message = "系统定位未开启"))
+                    report(DevicePosition(message = R.string.provider_off))
                 }
             }
         }
@@ -152,7 +153,7 @@ internal class DeviceLocator(private val context: Context) {
         }
         if (!listening) {
             clear()
-            return report(DevicePosition(message = "没有可用的真实定位源"))
+            return report(DevicePosition(message = R.string.no_provider))
         }
         if (allowed(Manifest.permission.ACCESS_FINE_LOCATION)) {
             val nmea = OnNmeaMessageListener { message, timestamp ->

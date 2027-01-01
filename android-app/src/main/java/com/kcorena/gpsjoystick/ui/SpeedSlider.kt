@@ -1,5 +1,7 @@
 package com.kcorena.gpsjoystick.ui
 
+import com.kcorena.gpsjoystick.tr
+import com.kcorena.gpsjoystick.R
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -69,7 +71,7 @@ internal fun SpeedSlider(value: Float, change: (Double) -> Unit, modifier: Modif
         },
         thumb = { Box(Modifier.size((SpeedScale.INSET * 2).dp, 48.dp)) },
         track = { Box(Modifier.fillMaxWidth().height(24.dp)) },
-        modifier = modifier.height(48.dp).semantics { contentDescription = "速度，米每秒" }
+        modifier = modifier.height(48.dp).semantics { contentDescription = tr(R.string.speed) }
             .pointerInput(host, rtl) {
                 val inset = SpeedScale.INSET.dp.toPx()
                 awaitEachGesture {

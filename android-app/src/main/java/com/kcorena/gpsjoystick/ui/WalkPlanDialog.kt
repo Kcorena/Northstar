@@ -1,5 +1,6 @@
 package com.kcorena.gpsjoystick.ui
 
+import com.kcorena.gpsjoystick.tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -27,15 +28,15 @@ import com.kcorena.gpsjoystick.domain.WalkPlan
 import com.kcorena.gpsjoystick.domain.WalkStatus
 
 private val WalkMode.title get() = when (this) {
-    WalkMode.ONCE -> "单程"
-    WalkMode.ROUND_TRIP -> "往返"
-    WalkMode.RESTART -> "重走"
+    WalkMode.ONCE -> tr(R.string.once)
+    WalkMode.ROUND_TRIP -> tr(R.string.alternate)
+    WalkMode.RESTART -> tr(R.string.restart)
 }
 
 internal val WalkPlan.label get() = when (mode) {
-    WalkMode.ONCE -> "单程"
-    WalkMode.ROUND_TRIP -> "往返 × $count"
-    WalkMode.RESTART -> "起点重走 × $count"
+    WalkMode.ONCE -> tr(R.string.once)
+    WalkMode.ROUND_TRIP -> tr(R.string.repeat_alternate, count)
+    WalkMode.RESTART -> tr(R.string.repeat_restart, count)
 }
 
 @Composable
@@ -44,9 +45,9 @@ internal fun WalkOptions(plan: WalkPlan, status: WalkStatus, change: (WalkPlan) 
     PressSurface({ open = true }, Modifier.fillMaxWidth().padding(top = 8.dp),
         shape = RoundedCornerShape(16.dp), color = Color(0xFFECF5EF)) {
         Row(Modifier.heightIn(min = 44.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("循环设置", color = Pine, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-            val direction = if (status.returning) "回程" else plan.mode.title
-            Text(if (plan.mode == WalkMode.ONCE && !status.returning) "单程" else
+            Text(tr(R.string.repeat_settings), color = Pine, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            val direction = if (status.returning) tr(R.string.return_leg) else plan.mode.title
+            Text(if (plan.mode == WalkMode.ONCE && !status.returning) tr(R.string.once) else
                 "$direction  ${status.trip} / ${maxOf(status.trip, plan.count)}",
                 Modifier.weight(1f).padding(horizontal = 8.dp), textAlign = TextAlign.End,
                 color = Muted, fontSize = 13.sp)
@@ -75,12 +76,12 @@ internal fun WalkPlanDialog(
     val endsAtStart = (status?.returning == true) xor (remaining % 2 == 1)
     NorthstarDialog(
         if (name == null) R.drawable.ic_course else R.drawable.ic_star,
-        when { name == null -> "循环设置"; editing -> "编辑路线"; else -> "收藏路线" }, dismiss,
-        when { name == null -> "应用"; editing -> "保存"; else -> "收藏" },
+        when { name == null -> tr(R.string.repeat_settings); editing -> tr(R.string.edit_route); else -> tr(R.string.save_route) }, dismiss,
+        when { name == null -> tr(R.string.apply); editing -> tr(R.string.save); else -> tr(R.string.favorite) },
         { save(title.trim(), WalkPlan(mode, trips)) }, enabled = valid && (name == null || title.isNotBlank()),
     ) {
         if (name != null) {
-            BasicTextField(title, { title = it }, Modifier.fillMaxWidth().semantics { contentDescription = "路线名称" }
+            BasicTextField(title, { title = it }, Modifier.fillMaxWidth().semantics { contentDescription = tr(R.string.route_name) }
                 .background(Color(0xFFEAF3EE), RoundedCornerShape(16.dp)).padding(14.dp), singleLine = true,
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = Ink))
             Spacer(Modifier.height(2.dp))
@@ -98,7 +99,7 @@ internal fun WalkPlanDialog(
         }
         if (repeat) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("总趟数", Modifier.weight(1f), color = Ink)
+                Text(tr(R.string.total_passes), Modifier.weight(1f), color = Ink)
                 @Composable fun adjust(delta: Int, symbol: String) {
                     val next = trips + delta
                     RoundControl({ count = next.toString() }, next in 1..999, Color(0xFFD7EFE3)) {
@@ -107,7 +108,7 @@ internal fun WalkPlanDialog(
                 }
                 adjust(-1, "−")
                 BasicTextField(count, { if (it.length <= 3 && it.all { ch -> ch in '0'..'9' }) count = it },
-                    Modifier.width(62.dp).semantics { contentDescription = "总趟数" }
+                    Modifier.width(62.dp).semantics { contentDescription = tr(R.string.total_passes) }
                         .background(Color(0xFFEAF3EE), RoundedCornerShape(14.dp)).padding(vertical = 12.dp),
                     textStyle = MaterialTheme.typography.titleMedium.copy(color = Pine, textAlign = TextAlign.Center),
                     singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
@@ -115,16 +116,15 @@ internal fun WalkPlanDialog(
             }
         }
         Text(when {
-            !valid -> "请输入 1 至 999 的整数。"
-            status?.returning == true && mode == WalkMode.ONCE -> "走完当前回程后停在起点。"
-            mode == WalkMode.ONCE -> "走到终点后停止。"
-            mode == WalkMode.ROUND_TRIP -> "单程计一趟，最后停在" +
-                (if (endsAtStart) "起点。" else "终点。")
-            status?.returning == true && remaining == 0 -> "走完当前回程后停在起点。"
-            else -> "到终点后传回起点重走。最后一趟停在终点。"
+            !valid -> tr(R.string.bad_pass_count)
+            status?.returning == true && mode == WalkMode.ONCE -> tr(R.string.finish_return)
+            mode == WalkMode.ONCE -> tr(R.string.finish_once)
+            mode == WalkMode.ROUND_TRIP -> tr(if (endsAtStart) R.string.finish_start else R.string.finish_end)
+            status?.returning == true && remaining == 0 -> tr(R.string.finish_return)
+            else -> tr(R.string.finish_restart)
         }, color = if (valid) Muted else MaterialTheme.colorScheme.error)
         if (status != null && repeat) Text(
-            if (trips <= status.trip) "当前第 ${status.trip} 趟，走完本趟即停止。"
-            else "总趟数包含当前第 ${status.trip} 趟。", color = Pine)
+            if (trips <= status.trip) tr(R.string.finish_current, status.trip)
+            else tr(R.string.include_current, status.trip), color = Pine)
     }
 }

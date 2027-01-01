@@ -83,7 +83,6 @@ import com.kcorena.gpsjoystick.ui.MapUtilityButtons
 import com.kcorena.gpsjoystick.ui.PlaceSearch
 import com.kcorena.gpsjoystick.ui.StatusCard
 import androidx.compose.ui.zIndex
-import java.util.Locale
 import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -197,7 +196,7 @@ class MainActivity : ComponentActivity() {
             return
         }
         if (!locator.available()) {
-            Toast.makeText(this, "请先开启系统定位", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, tr(R.string.enable_location), Toast.LENGTH_SHORT).show()
             return
         }
         val previous = viewModel.state.value.point
@@ -206,13 +205,13 @@ class MainActivity : ComponentActivity() {
             locating = true
             try {
                 if (reset && !viewModel.beginDeviceLookup(deadline)) {
-                    Toast.makeText(this@MainActivity, "系统定位源暂未就绪，请重试", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@MainActivity, tr(R.string.source_wait), Toast.LENGTH_SHORT).show()
                     return@launch
                 }
                 val current = if (reset) null else device.currentPoint(SystemClock.elapsedRealtime())
                 val origin = current ?: DeviceLocator(this@MainActivity).acquire(previous)
                 if (origin == null || SystemClock.elapsedRealtime() >= deadline) {
-                    Toast.makeText(this@MainActivity, "未收到新位置，请在信号良好处重试", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@MainActivity, tr(R.string.signal_wait), Toast.LENGTH_SHORT).show()
                     return@launch
                 }
                 if (reset) {
@@ -240,10 +239,10 @@ class MainActivity : ComponentActivity() {
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (_: Exception) {
-                Toast.makeText(this@MainActivity, "当前位置不可用，请重试", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this@MainActivity, tr(R.string.unavailable), Toast.LENGTH_SHORT).show()
             } finally {
                 if (reset) runCatching { viewModel.endDeviceLookup() }.onFailure {
-                    Toast.makeText(this@MainActivity, "正在等待虚拟定位恢复", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@MainActivity, tr(R.string.restoring), Toast.LENGTH_SHORT).show()
                 }
                 locating = false
             }
@@ -403,7 +402,7 @@ class MainActivity : ComponentActivity() {
     // draft waypoints and pin intact until the user confirms a new route.
     private fun previewSavedRoute(saved: SavedRoute) {
         if (saved.points.size < 2) {
-            Toast.makeText(this, "路线至少需要两个点", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, tr(R.string.min_points), Toast.LENGTH_SHORT).show()
             return
         }
         endLanding()
@@ -469,17 +468,17 @@ class MainActivity : ComponentActivity() {
                         while (true) {
                             val size = input.read(buffer)
                             if (size < 0) break
-                            require(out.size() + size <= 16 * 1024 * 1024) { "备份文件过大" }
+                            require(out.size() + size <= 16 * 1024 * 1024) { tr(R.string.too_large) }
                             out.write(buffer, 0, size)
                         }
                         out.toByteArray()
                     }
-                        ?: error("无法读取所选文件")
+                        ?: error(tr(R.string.read_error))
                     LibraryBackupCodec.decode(bytes)
                 }
             }
             result.onSuccess(viewModel::previewImport).onFailure {
-                Toast.makeText(this@MainActivity, "读取失败：${it.message ?: "文件无效"}", Toast.LENGTH_LONG).show()
+                Toast.makeText(this@MainActivity, tr(R.string.read_failed, it.message ?: tr(R.string.invalid_file)), Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -491,7 +490,7 @@ class MainActivity : ComponentActivity() {
                 withContext(Dispatchers.IO) { viewModel.importLibraryBackup(decoded) }
             }.fold(
                 onSuccess = { it.displayMessage() },
-                onFailure = { "导入失败：${it.message ?: "文件无效"}" },
+                onFailure = { tr(R.string.import_failed, it.message ?: tr(R.string.invalid_file)) },
             )
             Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
         }
@@ -508,12 +507,12 @@ class MainActivity : ComponentActivity() {
                 withContext(Dispatchers.IO) {
                     val bytes = viewModel.exportLibraryBackup(format)
                     contentResolver.openOutputStream(uri, "wt")?.use { it.write(bytes) }
-                        ?: error("无法写入所选文件")
+                        ?: error(tr(R.string.write_error))
                 }
             }
             Toast.makeText(
                 this@MainActivity,
-                result.fold(onSuccess = { "${format.label}已导出" }, onFailure = { "导出失败：${it.message}" }),
+                result.fold(onSuccess = { tr(R.string.export_ok, tr(format.label)) }, onFailure = { tr(R.string.export_failed, it.message ?: tr(R.string.invalid_file)) }),
                 Toast.LENGTH_LONG,
             ).show()
         }
@@ -612,7 +611,7 @@ class MainActivity : ComponentActivity() {
                         onBeginMultiPoint = { point ->
                             val origin = if (state.simulationEnabled) state.point else device.currentPoint(SystemClock.elapsedRealtime())
                             if (origin == null) {
-                                Toast.makeText(this@MainActivity, "请先获取当前位置", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(this@MainActivity, tr(R.string.get_location), Toast.LENGTH_SHORT).show()
                             } else {
                                 pin(null)
                                 viewModel.cancelRoute()
@@ -679,12 +678,12 @@ class MainActivity : ComponentActivity() {
                     val preview by viewModel.importPreview.collectAsStateWithLifecycle()
                     preview?.let { file ->
                         NorthstarDialog(
-                            R.drawable.ic_import, "导入收藏", { viewModel.previewImport(null) },
-                            "确认导入", { confirmImport(file) },
+                            R.drawable.ic_import, tr(R.string.import_title), { viewModel.previewImport(null) },
+                            tr(R.string.import_confirm), { confirmImport(file) },
                         ) {
-                            Text(file.source.label, color = Ink)
-                            Text("${file.points.size} 个地点 · ${file.routes.size} 条路线")
-                            Text("合并到当前收藏，自动跳过重复项。")
+                            Text(tr(file.source.label), color = Ink)
+                            Text(tr(R.string.counts, file.points.size, file.routes.size))
+                            Text(tr(R.string.import_hint))
                         }
                     }
                 }
@@ -730,9 +729,9 @@ class MainActivity : ComponentActivity() {
 
     private fun LibraryImportSummary.displayMessage(): String {
         return buildString {
-            append("已导入：${addedPoints} 个地点，${addedRoutes} 条路线")
-            if (skippedDuplicates > 0) append("；跳过 ${skippedDuplicates} 个重复项")
-            if (ignoredHistoryCount > 0) append("；未导入 $ignoredHistoryCount 条历史记录")
+            append(tr(R.string.added, tr(R.string.counts, addedPoints, addedRoutes)))
+            if (skippedDuplicates > 0) append(tr(R.string.skipped, skippedDuplicates))
+            if (ignoredHistoryCount > 0) append(tr(R.string.ignored, ignoredHistoryCount))
         }
     }
 
@@ -976,6 +975,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        AppLanguage.refresh(this)
         mapView.onResume()
     }
 
@@ -1103,14 +1103,14 @@ private fun NorthstarScreen(
         if (state.simulationEnabled) action() else pendingStart = action
     }
     pendingStart?.let { action ->
-        NorthstarDialog(R.drawable.ic_dial, "启动虚拟定位？", { pendingStart = null },
-            "启动并继续", {
+        NorthstarDialog(R.drawable.ic_dial, tr(R.string.start_title), { pendingStart = null },
+            tr(R.string.start_confirm), {
                 pendingStart = null
                 if (!busy) {
                     onStartAtDevice(action)
                 }
             }) {
-            Text("这项操作需要虚拟定位，其他应用也可能读取到虚拟位置。")
+            Text(tr(R.string.start_warning))
         }
     }
     var teleportTarget by remember { mutableStateOf<GeoPoint?>(null) }
@@ -1123,12 +1123,12 @@ private fun NorthstarScreen(
     }
     if (confirmStart && preview != null) {
         NorthstarDialog(
-            R.drawable.ic_course, "前往路线起点？", { confirmStart = false },
-            "传送并开始", { confirmStart = false; withSimulation { onUseSavedRoute(preview) } },
+            R.drawable.ic_course, tr(R.string.start_route_title), { confirmStart = false },
+            tr(R.string.start_route_confirm), { confirmStart = false; withSimulation { onUseSavedRoute(preview) } },
         ) {
-            Text("将传送到「${preview.name}」的起点并开始行走。走法为${preview.plan.label}。")
-            if (activeRoute.isNotEmpty()) Text("这会结束当前路线。")
-            if (multiPointDraft.isNotEmpty()) Text("这会放弃当前的多点规划。")
+            Text(tr(R.string.route_prompt, preview.name, preview.plan.label))
+            if (activeRoute.isNotEmpty()) Text(tr(R.string.replace_route))
+            if (multiPointDraft.isNotEmpty()) Text(tr(R.string.discard_draft))
         }
     }
     var favoriteDraft by remember { mutableStateOf<FavoriteDraft?>(null) }
@@ -1180,7 +1180,7 @@ private fun NorthstarScreen(
                 onToggleRoute = onToggleRoute,
                 onEndRoute = onEndRoute,
                 onSaveRoute = {
-                    favoriteDraft = FavoriteDraft.Route("路线 ${activeRoute.size - 1} 段", activeRoute, walkPlan)
+                    favoriteDraft = FavoriteDraft.Route(routeName(activeRoute.size), activeRoute, walkPlan)
                 },
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -1204,7 +1204,7 @@ private fun NorthstarScreen(
                     onStart = { withSimulation(onMultiStart) },
                     onSave = {
                         favoriteDraft = FavoriteDraft.Route(
-                            suggestedName = "路线 ${multiPointDraft.size - 1} 段",
+                            suggestedName = routeName(multiPointDraft.size),
                             points = multiPointDraft,
                         )
                     },
@@ -1224,7 +1224,7 @@ private fun NorthstarScreen(
                     onMulti = { onBeginMultiPoint(point) },
                     onFavorite = {
                         favoriteDraft = FavoriteDraft.Point(
-                            suggestedName = String.format(Locale.US, "地点 %.5f, %.5f", point.latitude, point.longitude),
+                            suggestedName = tr(R.string.place_default, point.latitude, point.longitude),
                             point = point,
                         )
                         onDismissPoint()
@@ -1239,7 +1239,7 @@ private fun NorthstarScreen(
             onDismiss = onDismissRouteAction,
             onFavorite = {
                 favoriteDraft = FavoriteDraft.Route(
-                    suggestedName = "路线 ${route.size - 1} 段",
+                    suggestedName = routeName(route.size),
                     points = route,
                     plan = if (route == activeRoute) walkPlan else WalkPlan(),
                 )
@@ -1325,8 +1325,8 @@ private fun NameDialog(
 ) {
     var value by rememberSaveable(initial) { mutableStateOf(initial) }
     NorthstarDialog(
-        R.drawable.ic_star, if (creating) "收藏名称" else "重命名", onDismiss,
-        if (creating) "收藏" else "保存", { onConfirm(value.trim()) }, enabled = value.isNotBlank(),
+        R.drawable.ic_star, if (creating) tr(R.string.favorite_name) else tr(R.string.rename), onDismiss,
+        if (creating) tr(R.string.favorite) else tr(R.string.save), { onConfirm(value.trim()) }, enabled = value.isNotBlank(),
     ) {
         BasicTextField(
             value = value,
@@ -1337,3 +1337,5 @@ private fun NameDialog(
         )
     }
 }
+
+private fun routeName(points: Int) = AppLanguage.quantity(R.plurals.route_default, points - 1)

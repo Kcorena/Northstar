@@ -1,5 +1,7 @@
 package com.kcorena.gpsjoystick.data
 
+import com.kcorena.gpsjoystick.localized
+import com.kcorena.gpsjoystick.R
 import com.kcorena.gpsjoystick.domain.GeoPoint
 import java.io.StringReader
 import java.math.BigDecimal
@@ -9,11 +11,11 @@ import org.xml.sax.InputSource
 import org.xml.sax.SAXException
 import org.xml.sax.helpers.DefaultHandler
 
-enum class ExportFormat(val label: String, val extension: String, val mime: String, val detail: String) {
-    NATIVE("Northstar 备份", "northstar_bak", "application/json", "保留全部地点、路线和循环设置"),
-    GPX("GPX 路线", "gpx", "application/gpx+xml", "地点和有序途经点"),
-    TRACK("GPX 轨迹", "gpx", "application/gpx+xml", "每条路线保存为一条轨迹"),
-    KML("KML 地图", "kml", "application/vnd.google-earth.kml+xml", "以点和折线保存"),
+enum class ExportFormat(val label: Int, val extension: String, val mime: String, val detail: Int) {
+    NATIVE(R.string.backup, "northstar_bak", "application/json", R.string.backup_detail),
+    GPX(R.string.gpx_routes, "gpx", "application/gpx+xml", R.string.routes_detail),
+    TRACK(R.string.gpx_tracks, "gpx", "application/gpx+xml", R.string.tracks_detail),
+    KML(R.string.kml, "kml", "application/vnd.google-earth.kml+xml", R.string.kml_detail),
 }
 
 internal object Exchange {
@@ -56,13 +58,13 @@ internal object Exchange {
     }
 
     fun decode(xml: String): DecodedLibraryBackup {
-        require(!xml.contains("<!DOCTYPE", true) && !xml.contains("<!ENTITY", true)) { "不支持含外部声明的文件" }
+        require(!xml.contains("<!DOCTYPE", true) && !xml.contains("<!ENTITY", true)) { localized("External declarations aren’t supported.", "不支持含外部声明的文件") }
         val handler = Reader()
         try {
             val factory = SAXParserFactory.newInstance().apply { isNamespaceAware = true }
             factory.newSAXParser().parse(InputSource(StringReader(xml)), handler)
         } catch (_: SAXException) {
-            error("文件不完整，请检查 GPX 或 KML 内容")
+            error(localized("Incomplete file. Check the GPX or KML data.", "文件不完整，请检查 GPX 或 KML 内容"))
         }
         return handler.result()
     }
@@ -84,9 +86,9 @@ internal object Exchange {
             throw SAXException("External entities are disabled")
 
         override fun startElement(uri: String, local: String, qName: String, attrs: Attributes) {
-            require(path.size < 64) { "文件嵌套层数过多" }
+            require(path.size < 64) { localized("Too many nested elements", "文件嵌套层数过多") }
             if (path.isEmpty()) {
-                require(local == "gpx" || local == "kml") { "请选择 GPX 或 KML 文件" }
+                require(local == "gpx" || local == "kml") { localized("Choose a GPX or KML file.", "请选择 GPX 或 KML 文件") }
                 root = local
             }
             path.add(local)
@@ -112,7 +114,7 @@ internal object Exchange {
         private fun point(lat: String?, lon: String?): GeoPoint {
             val x = lat?.toDoubleOrNull()
             val y = lon?.toDoubleOrNull()
-            require(x != null && x in -90.0..90.0 && y != null && y in -180.0..180.0) { "文件包含无效坐标" }
+            require(x != null && x in -90.0..90.0 && y != null && y in -180.0..180.0) { localized("Invalid coordinates in file", "文件包含无效坐标") }
             return GeoPoint(x, y)
         }
 
@@ -141,18 +143,18 @@ internal object Exchange {
         }
 
         private fun savePlace(p: GeoPoint) {
-            places.add(SavedPoint("p${places.size}", title.ifBlank { "未命名地点" }, p))
+            places.add(SavedPoint("p${places.size}", title.ifBlank { localized("Unnamed place", "未命名地点") }, p))
         }
 
         private fun saveRoute(sequence: List<GeoPoint>) {
             if (sequence.isEmpty()) return
             if (sequence.size == 1) return savePlace(sequence.first())
-            val label = title.ifBlank { "未命名路线" } + if (segment > 1) " · $segment" else ""
+            val label = title.ifBlank { localized("Unnamed route", "未命名路线") } + if (segment > 1) " · $segment" else ""
             walks.add(SavedRoute("r${walks.size}", label, sequence.toList()))
         }
 
         fun result(): DecodedLibraryBackup {
-            require(places.isNotEmpty() || walks.isNotEmpty()) { "没有找到可导入的地点、路线或轨迹" }
+            require(places.isNotEmpty() || walks.isNotEmpty()) { localized("No places, routes or tracks found", "没有找到可导入的地点、路线或轨迹") }
             val source = when {
                 root == "kml" -> LibraryBackupSource.KML
                 hasRoutes && hasTracks -> LibraryBackupSource.GPX_MIXED

@@ -1,5 +1,8 @@
 package com.kcorena.gpsjoystick.data
 
+import com.kcorena.gpsjoystick.AppLanguage
+import com.kcorena.gpsjoystick.tr
+import com.kcorena.gpsjoystick.R
 import android.content.Context
 import com.kcorena.gpsjoystick.domain.GeoPoint
 import java.net.HttpURLConnection
@@ -18,7 +21,9 @@ class GeocodingClient(context: Context) {
     fun search(query: String): List<PlaceSearchResult> {
         val normalized = query.trim()
         if (normalized.isEmpty()) return emptyList()
-        preferences.getString("cache:$normalized", null)?.let(::decode)?.let { return it }
+        val language = AppLanguage.locale.language
+        val cacheKey = "cache:$language:$normalized"
+        preferences.getString(cacheKey, null)?.let(::decode)?.let { return it }
 
         val waitMillis = 1_000L - (System.currentTimeMillis() - lastRequestMillis)
         if (waitMillis > 0L) Thread.sleep(waitMillis)
@@ -30,12 +35,12 @@ class GeocodingClient(context: Context) {
             connection.connectTimeout = 10_000
             connection.readTimeout = 10_000
             connection.setRequestProperty("User-Agent", USER_AGENT)
-            connection.setRequestProperty("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.7")
+            connection.setRequestProperty("Accept-Language", if (language == "zh") "zh-CN,zh;q=0.9,en;q=0.7" else "en")
             lastRequestMillis = System.currentTimeMillis()
-            check(connection.responseCode in 200..299) { "地址搜索失败 (${connection.responseCode})" }
+            check(connection.responseCode in 200..299) { tr(R.string.search_failed) + " (${connection.responseCode})" }
             val body = connection.inputStream.bufferedReader().use { it.readText() }
             decode(body).also {
-                preferences.edit().putString("cache:$normalized", body).apply()
+                preferences.edit().putString(cacheKey, body).apply()
             }
         } finally {
             connection.disconnect()
@@ -56,6 +61,6 @@ class GeocodingClient(context: Context) {
 
     private companion object {
         const val DEFAULT_ENDPOINT = "https://nominatim.openstreetmap.org/search"
-        const val USER_AGENT = "Northstar/0.3.15 (https://github.com/Kcorena/Northstar)"
+        const val USER_AGENT = "Northstar/0.3.16 (https://github.com/Kcorena/Northstar)"
     }
 }

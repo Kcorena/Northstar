@@ -1,5 +1,7 @@
 package com.kcorena.gpsjoystick.location
 
+import com.kcorena.gpsjoystick.AppLanguage
+import com.kcorena.gpsjoystick.tr
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -20,6 +22,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -51,6 +54,13 @@ class LocationPublishingService : Service() {
         }
         createNotificationChannel()
         startForeground(NOTIFICATION_ID, buildNotification())
+        serviceScope.launch(Dispatchers.Main.immediate) {
+            androidx.compose.runtime.snapshotFlow { AppLanguage.locale }.drop(1).collect {
+                overlay.refreshLanguage()
+                createNotificationChannel()
+                getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification())
+            }
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -146,7 +156,7 @@ class LocationPublishingService : Service() {
                     // Preserve the original startup or synchronization error.
                 }
                 app.updateDeliveryStatus(
-                    DeliveryStatus.Error(error.message ?: "root 守护进程失败"),
+                    DeliveryStatus.Error((error as? RootCommandException)?.reason ?: R.string.service_failed, error.message),
                 )
                 stopSelf()
             }
@@ -168,7 +178,8 @@ class LocationPublishingService : Service() {
                 DeliveryStatus.Inactive
             } catch (e: Exception) {
                 app.rememberMode(SessionMode.FAILED)
-                DeliveryStatus.StopFailed((e as? RootCommandException)?.message ?: "无法确认定位源已恢复，请重试")
+                val failure = e as? RootCommandException
+                DeliveryStatus.StopFailed(failure?.reason ?: R.string.stop_failed, failure?.message)
             } finally {
                 daemon.disconnect()
             }
@@ -184,7 +195,7 @@ class LocationPublishingService : Service() {
     private fun createNotificationChannel() {
         val channel = NotificationChannel(
             CHANNEL_ID,
-            "虚拟定位运行状态",
+            tr(R.string.channel),
             NotificationManager.IMPORTANCE_LOW,
         )
         getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
@@ -192,8 +203,8 @@ class LocationPublishingService : Service() {
 
     private fun buildNotification() = android.app.Notification.Builder(this, CHANNEL_ID)
         .setSmallIcon(R.drawable.ic_stat_northstar)
-        .setContentTitle("Northstar root 守护进程正在运行")
-        .setContentText("关闭 App 后仍会保持当前行走或暂停状态")
+        .setContentTitle(tr(R.string.notification_title))
+        .setContentText(tr(R.string.notification_body))
         .setOngoing(true)
         .setContentIntent(
             PendingIntent.getActivity(

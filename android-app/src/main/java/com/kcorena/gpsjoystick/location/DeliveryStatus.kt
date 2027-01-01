@@ -5,6 +5,6 @@ sealed interface DeliveryStatus {
     data object Starting : DeliveryStatus
     data object Publishing : DeliveryStatus
     data object Stopping : DeliveryStatus
-    data class StopFailed(val message: String) : DeliveryStatus
-    data class Error(val message: String) : DeliveryStatus
+    data class StopFailed(@androidx.annotation.StringRes val reason: Int, val detail: String? = null) : DeliveryStatus
+    data class Error(@androidx.annotation.StringRes val reason: Int, val detail: String? = null) : DeliveryStatus
 }

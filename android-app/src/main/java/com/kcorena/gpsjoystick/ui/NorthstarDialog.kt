@@ -1,5 +1,7 @@
 package com.kcorena.gpsjoystick.ui
 
+import com.kcorena.gpsjoystick.tr
+import com.kcorena.gpsjoystick.R
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -32,7 +34,7 @@ internal fun NorthstarDialog(
     icon: Int, title: String, dismiss: () -> Unit,
     action: String? = null, confirm: () -> Unit = {},
     enabled: Boolean = true, destructive: Boolean = false,
-    cancel: String = "取消", body: @Composable ColumnScope.() -> Unit,
+    cancel: String = tr(R.string.cancel), body: @Composable ColumnScope.() -> Unit,
 ) {
     KeepDialogClear()
     Dialog(onDismissRequest = dismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {

@@ -6,28 +6,30 @@
 
 **Northstar** is a mock location app for rooted Android phones. Pick a spot on the map to set your phone’s location. Start moving, turn the floating joystick to choose a heading, then lift your thumb. Northstar keeps going until you pause or turn again. You can also draw a route and follow it while using another app.
 
-**Requires root, Android 9 or later and a 64-bit ARM device.** The interface is in Simplified Chinese. The app has been tested primarily on Android 16.
+**Requires root, Android 9 or later and a 64-bit ARM device.** The app has been tested primarily on Android 16.
+
+**Language** · Tap the globe next to the bookmark in the search bar. Choose **System default**, **English** or **简体中文**. Northstar uses the first supported language in your device preferences and falls back to English. Address searches prefer your chosen language. Map labels depend on the map provider.
 
 | Steer and adjust speed | Teleport, then stop | Preview a saved route |
 | :---: | :---: | :---: |
-| [![Turn the ring and change speed](docs/media/joystick.gif)](docs/media/map.png) | [![The pin becomes the virtual position. Stopping returns to the blue device dot.](docs/media/teleport.gif)](docs/media/pin.png) | [![Seven waypoints along Darling Harbour](docs/media/route.png)](docs/media/route.png) |
+| [![Turn the ring and change speed](docs/media/en/joystick.gif)](docs/media/en/map.png) | [![The pin becomes the virtual position. Stopping returns to the blue device dot.](docs/media/en/teleport.gif)](docs/media/en/pin.png) | [![Seven waypoints along Darling Harbour](docs/media/en/route.png)](docs/media/en/route.png) |
 
-Locally rendered with the 0.3.15 interface, sample locations and a static map of Sydney. The teleport demo skips confirmation and the wait for a location fix.
+Locally rendered with the 0.3.16 interface, sample locations and a static map of Sydney. The teleport demo skips confirmation and the wait for a location fix.
 
-[Joystick](docs/media/map.png) · [Selected point](docs/media/pin.png) · [Device location](docs/media/device.png) · [Saved places](docs/media/library.png) · [Map credits](#installation-and-data)
+[Joystick](docs/media/en/map.png) · [Selected point](docs/media/en/pin.png) · [Device location](docs/media/en/device.png) · [Saved places](docs/media/en/library.png) · [Map credits](#installation-and-data)
 
 ## Getting started
 
-Install the APK from [Releases](https://github.com/Kcorena/Northstar/releases/latest). Tap **启动虚拟定位** and grant location and root access. Each new session starts paused at the phone’s current position. Once you stop a session, reopening Northstar won’t restart it. Allow it to display over other apps to use the floating joystick.
+Install the APK from [Releases](https://github.com/Kcorena/Northstar/releases/latest). Tap **Start session** to enable mock location and grant location and root access. Each new session starts paused at the phone’s current position. Once you stop a session, reopening Northstar won’t restart it. Allow it to display over other apps to use the floating joystick.
 
 | To… | In the app |
 | --- | --- |
-| Stay in one place | Tap the map, search for an address or enter `latitude, longitude`. Tap **传送到此处** (Teleport here) and confirm. Dropping a pin alone leaves your location unchanged. |
+| Stay in one place | Tap the map, search for an address or enter `latitude, longitude`. Tap **Teleport here** and confirm. Dropping a pin alone leaves your location unchanged. |
 | Steer by hand | Turn the outer ring to aim the white arrow. Tap the center to start or pause. The map screen has a speed slider from 0.5 to 5.0 m/s in 0.5 m/s steps. |
-| Walk to a point | Pick a destination and tap **两点直达** (Go straight there) to walk from your current virtual position. |
-| Add stops | Pick the first stop and tap **多点规划** (Plan a route). Tap the map or search to add more points. Use **撤销** to undo and **开始** to start. |
+| Walk to a point | Pick a destination and tap **Go direct** to walk from your current virtual position. |
+| Add stops | Pick the first stop and tap **Plan route**. Tap the map or search to add points. **Undo** removes the last point. Tap **Start** when you’re ready to walk. |
 | Reset the starting point | Confirm the green return arrow on the right. The walk ends and the map glides to the phone’s newly acquired position. The mock location session stays active. |
-| Stop mock location | Tap **停止虚拟定位**. The map glides back to your phone’s position. The blue arrow indicates that the session has ended. Tap **真实位置** at the bottom to refresh and recenter. |
+| Stop mock location | Tap **Stop session**. The map glides back to your phone’s position. The blue arrow indicates that the session has ended. Tap **My location** at the bottom to refresh and recenter. |
 
 > Other apps may receive the virtual location. Pausing holds your position. Hiding the joystick only hides the controls.
 
@@ -41,26 +43,26 @@ Tap the status row or swipe down to hide the speed controls. Tap again or swipe 
 
 Northstar connects waypoints with straight lines. To follow a street, add points at turns or import an existing GPX track.
 
-Once you’re moving, open **循环设置** (Repeat settings) on the route card. **One pass from one end to the other counts as one trip.** Choose 1–999 trips, including the current one. You can change the count while moving or paused without losing your place.
+Once you’re moving, open **Repeat** on the route card. **One pass from one end to the other counts as one trip.** Choose 1–999 trips, including the current one. You can change the count while moving or paused without losing your place.
 
 | Mode | Example route A → B → C |
 | --- | --- |
-| 单程 · Once (default) | Stop at C. |
-| 往返 · Alternate, 3 trips | Walk from A through B to C, retrace the route to A, then walk to C again. |
-| 重走 · Restart, 3 trips | Follow A → B → C three times. Jump back to A after the first two trips. |
+| Once (default) | Stop at C. |
+| Reverse, 3 trips | Walk from A through B to C, retrace the route to A, then walk to C again. |
+| Restart, 3 trips | Follow A → B → C three times. Jump back to A after the first two trips. |
 
-Tap the joystick center to pause or resume a route. The ring stays locked even when paused. To steer again, tap **结束路线** (End route) on the map, or tap the red square above the joystick and confirm with the white checkmark. Tap × or wait eight seconds to cancel.
+Tap the joystick center to pause or resume a route. The ring stays locked even when paused. To steer again, tap **End route** on the map, or tap the red square above the joystick and confirm with the white checkmark. Tap × or wait eight seconds to cancel.
 
 ### Places and saved routes
 
 - **Drop a pin.** Tapping the map leaves the view in place. Search results and saved places center the pin above the bottom panel. A teleport folds the pin into a dot and zooms to street level even if the previous position is off screen. At close range the camera pulls back slightly and returns to your chosen scale.
 - **Recenter the map.** The pin and crosshair buttons center the map on your selection and your virtual position respectively. Neither changes your location.
-- **Save a place or route.** Tap the star to save, then the bookmark beside search to open your library. Expand a row to rename a place (**重命名**) or edit a route’s name and repeat settings (**编辑**).
-- **Preview a route.** Tap a saved route to see its one-way distance, point count and repeat settings. Your current walk continues. Tap the crosshair to fit the route, **返回收藏** to return to the list or × to return to the map. To switch routes, tap **开始路线** and confirm **传送并开始** (Teleport and start).
+- **Save a place or route.** Tap the star to save, then the bookmark beside search to open your library. Expand a row to rename a place (**Rename**) or edit a route’s name and repeat settings (**Edit**).
+- **Preview a route.** Tap a saved route to see its one-way distance, point count and repeat settings. Your current walk continues. Tap the crosshair to fit the route, **Favorites** to return to the list or × to return to the map. To switch routes, tap **Start route** and confirm **Teleport and start**.
 
 ### Import and export
 
-All four formats work in both directions. Use **Northstar 备份** (Northstar backup) to keep places, routes and repeat settings when switching phones. Choose **GPX routes, GPX tracks or KML** to exchange names and coordinates with other apps.
+All four formats work in both directions. Use **Northstar backup** to keep places, routes and repeat settings when switching phones. Choose **GPX routes, GPX tracks or KML** to exchange names and coordinates with other apps.
 
 Northstar previews the counts before import, skips duplicates and saves each segment of a GPX track separately. Exported files contain plain-text coordinates. Check them before sharing.
 
@@ -78,7 +80,6 @@ Editing and reusing longer routes comes first. The following features are still 
 
 - **Route editing** — Drag waypoints, reorder stops, undo changes, and preview distance and travel time.
 - **Location diagnostics** — Show the last successful location update, root access and service status.
-- **English UI** — Start with the map, joystick and saved routes.
 
 ## Source guide
 

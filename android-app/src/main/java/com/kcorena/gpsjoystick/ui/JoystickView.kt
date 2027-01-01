@@ -1,5 +1,7 @@
 package com.kcorena.gpsjoystick.ui
 
+import com.kcorena.gpsjoystick.tr
+import com.kcorena.gpsjoystick.R
 import android.animation.ValueAnimator
 import android.content.Context
 import android.os.SystemClock
@@ -104,7 +106,7 @@ class JoystickView @JvmOverloads constructor(
     var running = false
         set(value) {
             field = value
-            val description = if (value) "摇杆，移动中，点按暂停" else "摇杆，已暂停，点按继续"
+            val description = if (value) tr(R.string.joystick_moving) else tr(R.string.joystick_paused)
             if (contentDescription != description) {
                 contentDescription = description
                 invalidate()

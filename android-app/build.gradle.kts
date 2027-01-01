@@ -11,14 +11,19 @@ android {
         applicationId = "com.kcorena.gpsjoystick"
         minSdk = 28
         targetSdk = 37
-        versionCode = 22
-        versionName = "0.3.15"
+        versionCode = 23
+        versionName = "0.3.16"
 
         ndk {
             abiFilters += "arm64-v8a"
         }
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    // Both languages must remain available offline, including in bundle builds.
+    bundle {
+        language { enableSplit = false }
     }
 
     buildFeatures {

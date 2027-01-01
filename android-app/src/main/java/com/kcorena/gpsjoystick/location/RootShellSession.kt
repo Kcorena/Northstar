@@ -1,5 +1,6 @@
 package com.kcorena.gpsjoystick.location
 
+import com.kcorena.gpsjoystick.R
 import java.io.BufferedReader
 import java.io.BufferedWriter
 import java.io.Closeable
@@ -10,7 +11,12 @@ data class RootCommandResult(
     val output: String,
 )
 
-class RootCommandException(message: String) : Exception(message)
+class RootCommandException(
+    @androidx.annotation.StringRes val reason: Int,
+    detail: String? = null,
+) : Exception(detail) {
+    constructor(raw: String) : this(R.string.cleanup_failed, raw.takeUnless { it == "Mock provider cleanup failed" })
+}
 
 class RootShellSession private constructor(
     private val process: Process,
@@ -32,14 +38,14 @@ class RootShellSession private constructor(
         val deadline = android.os.SystemClock.elapsedRealtime() + 15_000L
         while (true) {
             while (!reader.ready()) {
-                if (!process.isAlive) throw RootCommandException("Root 会话已退出")
+                if (!process.isAlive) throw RootCommandException(R.string.root_ended)
                 if (android.os.SystemClock.elapsedRealtime() >= deadline) {
                     process.destroy()
-                    throw RootCommandException("Root 授权超时，请在 Magisk 中允许本应用后重试")
+                    throw RootCommandException(R.string.root_timeout)
                 }
                 Thread.sleep(15L)
             }
-            val line = reader.readLine() ?: throw RootCommandException("root shell 已意外退出")
+            val line = reader.readLine() ?: throw RootCommandException(R.string.root_exit)
             if (line.startsWith(marker)) {
                 return RootCommandResult(
                     exitCode = line.removePrefix(marker).toIntOrNull() ?: -1,

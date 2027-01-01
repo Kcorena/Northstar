@@ -131,7 +131,7 @@ object RootLocationDaemonMain {
                 val failed = RootLocationCommands.stop.map { command ->
                     runCatching { runCommand(command).exitCode == 0 }.getOrDefault(false)
                 }.any { !it }
-                if (failed && errorFile.readText().isBlank()) errorFile.writeText("模拟定位源清理失败")
+                if (failed && errorFile.readText().isBlank()) errorFile.writeText("Mock provider cleanup failed")
             }
             state = state.copy(simulationEnabled = false, running = false)
             stateFile.writeText(DaemonSnapshot.from(state, appliedControlGeneration).encode())

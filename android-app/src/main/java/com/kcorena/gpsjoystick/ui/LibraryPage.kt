@@ -1,5 +1,7 @@
 package com.kcorena.gpsjoystick.ui
 
+import com.kcorena.gpsjoystick.AppLanguage
+import com.kcorena.gpsjoystick.tr
 import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -36,15 +38,15 @@ import com.kcorena.gpsjoystick.data.SavedRoute
 import java.text.Collator
 import java.util.Locale
 
-internal enum class LibraryOrder(val label: String) {
-    NEWEST("最近收藏"), OLDEST("最早收藏"), AZ("名称升序"), ZA("名称降序"),
+internal enum class LibraryOrder(val label: Int) {
+    NEWEST(R.string.newest), OLDEST(R.string.oldest), AZ(R.string.ascending), ZA(R.string.descending),
 }
 
 // Storage is append-only for new favorites. Renames keep their original position.
 internal fun <T> libraryItems(source: List<T>, order: LibraryOrder, search: String, name: (T) -> String): List<T> {
     val query = search.trim()
     val items = if (query.isEmpty()) source else source.filter { name(it).contains(query, ignoreCase = true) }
-    val collator = Collator.getInstance(Locale.SIMPLIFIED_CHINESE).apply { strength = Collator.PRIMARY }
+    val collator = Collator.getInstance(AppLanguage.locale).apply { strength = Collator.PRIMARY }
     return when (order) {
         LibraryOrder.NEWEST -> items.asReversed()
         LibraryOrder.OLDEST -> items
@@ -69,14 +71,14 @@ internal fun LibraryPage(
     var showRoutes by rememberSaveable { mutableStateOf(false) }
     var search by rememberSaveable { mutableStateOf("") }
     var exporting by rememberSaveable { mutableStateOf(false) }
-    if (exporting) NorthstarDialog(R.drawable.ic_export, "导出收藏", { exporting = false }) {
-        Text("${points.size} 个地点 · ${routes.size} 条路线", color = Muted)
+    if (exporting) NorthstarDialog(R.drawable.ic_export, tr(R.string.export_title), { exporting = false }) {
+        Text(tr(R.string.counts, points.size, routes.size), color = Muted)
         ExportFormat.entries.forEach { format ->
             PressSurface(onClick = { exporting = false; onExport(format) },
                 shape = RoundedCornerShape(16.dp), color = Color(0xFFEAF4EE)) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
-                    Text(format.label, color = Pine, fontWeight = FontWeight.SemiBold)
-                    Text(format.detail, style = MaterialTheme.typography.bodySmall, color = Muted)
+                    Text(tr(format.label), color = Pine, fontWeight = FontWeight.SemiBold)
+                    Text(tr(format.detail), style = MaterialTheme.typography.bodySmall, color = Muted)
                 }
             }
         }
@@ -85,8 +87,8 @@ internal fun LibraryPage(
     // A new sort starts at its first row in the same frame. Reusing the old state
     // anchors its first visible key, then jumps once more when scrolling to zero.
     val listState = key(order, search, showRoutes) { rememberLazyListState() }
-    val places = remember(points, order, search) { libraryItems(points, order, search) { it.name } }
-    val walks = remember(routes, order, search) { libraryItems(routes, order, search) { it.name } }
+    val places = remember(points, order, search, AppLanguage.locale) { libraryItems(points, order, search) { it.name } }
+    val walks = remember(routes, order, search, AppLanguage.locale) { libraryItems(routes, order, search) { it.name } }
     var expanded by rememberSaveable(order, search, showRoutes) { mutableStateOf<String?>(null) }
     fun toggle(key: String) { expanded = if (expanded == key) null else key }
     val count = if (showRoutes) routes.size else points.size
@@ -99,10 +101,10 @@ internal fun LibraryPage(
     Surface(Modifier.fillMaxSize(), color = Color(0xFFFBFDFB)) {
         Column(Modifier.safeDrawingPadding().imePadding().padding(horizontal = 16.dp)) {
             Row(Modifier.fillMaxWidth().heightIn(min = 60.dp), verticalAlignment = Alignment.CenterVertically) {
-                ToolIcon(R.drawable.ic_back, "返回地图", onClose)
-                Text("我的收藏", Modifier.weight(1f), fontWeight = FontWeight.SemiBold, color = Ink, fontSize = 21.sp)
-                FileAction(R.drawable.ic_import, "导入", onImport)
-                FileAction(R.drawable.ic_export, "导出") { exporting = true }
+                ToolIcon(R.drawable.ic_back, tr(R.string.back_map), onClose)
+                Text(tr(R.string.favorites), Modifier.weight(1f), fontWeight = FontWeight.SemiBold, color = Ink, fontSize = 21.sp)
+                FileAction(R.drawable.ic_import, tr(R.string.import_file), onImport)
+                FileAction(R.drawable.ic_export, tr(R.string.export_file)) { exporting = true }
             }
             Row(Modifier.fillMaxWidth().background(Color(0xFFEAF2ED), RoundedCornerShape(16.dp))
                 .heightIn(min = 48.dp).padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -110,18 +112,18 @@ internal fun LibraryPage(
                 BasicTextField(search, { search = it }, Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 10.dp),
                     singleLine = true, textStyle = MaterialTheme.typography.bodyLarge.copy(color = Ink),
                     decorationBox = { field ->
-                        if (search.isEmpty()) Text("搜索收藏名称", fontSize = 15.sp, color = Muted)
+                        if (search.isEmpty()) Text(tr(R.string.search_favorites), fontSize = 15.sp, color = Muted)
                         field()
                     })
-                if (search.isNotEmpty()) ToolIcon(R.drawable.ic_close, "清空", { search = "" })
+                if (search.isNotEmpty()) ToolIcon(R.drawable.ic_close, tr(R.string.clear), { search = "" })
             }
             Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                TabButton("地点", places.size, !showRoutes) { showRoutes = false }
+                TabButton(tr(R.string.places), places.size, !showRoutes) { showRoutes = false }
                 Spacer(Modifier.width(16.dp))
-                TabButton("路线", walks.size, showRoutes) { showRoutes = true }
+                TabButton(tr(R.string.routes), walks.size, showRoutes) { showRoutes = true }
                 Spacer(Modifier.weight(1f))
                 Box {
-                    ToolIcon(R.drawable.ic_sort, "排序，${order.label}", { sorting = true })
+                    ToolIcon(R.drawable.ic_sort, tr(R.string.sort_order, tr(order.label)), { sorting = true })
                     DropdownMenu(sorting, { sorting = false }, shape = RoundedCornerShape(20.dp), containerColor = Mist) {
                         LibraryOrder.entries.forEach { item ->
                             PressSurface({
@@ -131,7 +133,7 @@ internal fun LibraryPage(
                             }, Modifier.padding(horizontal = 6.dp).width(144.dp)) {
                                 Row(Modifier.heightIn(min = 48.dp).padding(horizontal = 12.dp),
                                     verticalAlignment = Alignment.CenterVertically) {
-                                    Text(item.label, Modifier.weight(1f), color = if (order == item) Pine else Ink)
+                                    Text(tr(item.label), Modifier.weight(1f), color = if (order == item) Pine else Ink)
                                     if (item == order) Text("✓", color = Pine)
                                 }
                             }
@@ -142,12 +144,12 @@ internal fun LibraryPage(
             HorizontalDivider(color = Color(0xFFDCE7E0))
             LazyColumn(Modifier.weight(1f), state = listState) {
                 if (if (showRoutes) walks.isEmpty() else places.isEmpty()) item {
-                    Text(if (search.isNotBlank()) "没有匹配的收藏" else "点星标收藏地点或路线",
+                    Text(if (search.isNotBlank()) tr(R.string.nothing_found) else tr(R.string.empty_favorites),
                         Modifier.padding(vertical = 36.dp), color = Muted)
                 }
                 if (showRoutes) items(walks, key = { "r" + it.id }) { route ->
                     val distance = remember(route) { routeDistance(route.points) }
-                    LibraryRow(route.name, "${route.points.size}\u00A0个点  ·  $distance  ·  ${route.plan.label}", true,
+                    LibraryRow(route.name, AppLanguage.quantity(R.plurals.route_summary, route.points.size, distance, route.plan.label), true,
                         expanded == "r" + route.id, { toggle("r" + route.id) }, { useRoute(route) },
                         { renameRoute(route.id) }, { deleteRoute(route.id) })
                 } else items(places, key = { "p" + it.id }) { point ->
@@ -184,7 +186,7 @@ private fun LibraryRow(
         if (expanded) Color(0xFFEDF6F0) else Color.Transparent, RoundedCornerShape(22.dp),
     )) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            PressSurface(use, Modifier.weight(1f), onClickLabel = if (route) "预览路线" else "在地图上查看") {
+            PressSurface(use, Modifier.weight(1f), onClickLabel = if (route) tr(R.string.route_preview) else tr(R.string.view_on_map)) {
                 Row(Modifier.heightIn(min = 76.dp).padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(36.dp).background(if (expanded) Color.White else Color(0xFFE4F4EB), CircleShape),
                         contentAlignment = Alignment.Center) {
@@ -200,7 +202,7 @@ private fun LibraryRow(
             }
             RoundControl(toggle) {
                 Icon(painterResource(R.drawable.ic_disclose),
-                    if (expanded) "收起操作" else "展开操作", Modifier.size(19.dp).rotate(turn), tint = Pine)
+                    if (expanded) tr(R.string.hide_actions) else tr(R.string.show_actions), Modifier.size(19.dp).rotate(turn), tint = Pine)
             }
         }
         AnimatedVisibility(expanded,
@@ -216,16 +218,16 @@ private fun LibraryRow(
                         }
                     }
                 }
-                action("查看", Pine, Color.White, use)
-                action(if (route) "编辑" else "重命名", Color.White, Pine, rename)
-                action("删除", Color(0xFFFBECE8), Color(0xFFA13D31)) { deleting = true }
+                action(tr(R.string.view), Pine, Color.White, use)
+                action(if (route) tr(R.string.edit) else tr(R.string.rename), Color.White, Pine, rename)
+                action(tr(R.string.delete), Color(0xFFFBECE8), Color(0xFFA13D31)) { deleting = true }
             }
         }
     }
     if (!expanded) HorizontalDivider(Modifier.padding(start = 54.dp), color = Color(0xFFE2EBE6))
     if (deleting) NorthstarDialog(
-        R.drawable.ic_star, "删除收藏？", { deleting = false },
-        "删除", { deleting = false; delete() }, destructive = true,
+        R.drawable.ic_star, tr(R.string.delete_title), { deleting = false },
+        tr(R.string.delete), { deleting = false; delete() }, destructive = true,
     ) { Text(name) }
 }
 

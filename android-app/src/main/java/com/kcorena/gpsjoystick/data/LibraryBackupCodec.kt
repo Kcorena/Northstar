@@ -1,5 +1,7 @@
 package com.kcorena.gpsjoystick.data
 
+import com.kcorena.gpsjoystick.localized
+import com.kcorena.gpsjoystick.R
 import com.kcorena.gpsjoystick.domain.GeoPoint
 import java.nio.charset.StandardCharsets
 import java.time.Instant
@@ -7,14 +9,14 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONException
 
-enum class LibraryBackupSource(val label: String) {
-    NORTHSTAR("Northstar 备份"),
-    GPX("GPX 地点"),
-    GPX_ROUTE("GPX 路线"),
-    GPX_TRACK("GPX 轨迹"),
-    GPX_MIXED("GPX 路线和轨迹"),
-    KML("KML 地图"),
-    MOCPOGO("收藏备份"),
+enum class LibraryBackupSource(val label: Int) {
+    NORTHSTAR(R.string.backup),
+    GPX(R.string.gpx_points),
+    GPX_ROUTE(R.string.gpx_routes),
+    GPX_TRACK(R.string.gpx_tracks),
+    GPX_MIXED(R.string.gpx_both),
+    KML(R.string.kml),
+    MOCPOGO(R.string.other_backup),
 }
 
 data class DecodedLibraryBackup(
@@ -65,27 +67,27 @@ object LibraryBackupCodec {
     }
 
     fun decode(bytes: ByteArray): DecodedLibraryBackup {
-        require(bytes.isNotEmpty()) { "备份文件为空" }
+        require(bytes.isNotEmpty()) { localized("Empty backup file", "备份文件为空") }
         val input = bytes.toString(StandardCharsets.UTF_8).removePrefix("\uFEFF").trimStart()
         if (input.startsWith("<")) return Exchange.decode(input)
         val outer = try {
             JSONObject(input)
         } catch (_: JSONException) {
-            error("无法读取，请选择 .northstar_bak、GPX、KML 或收藏 JSON")
+            error(localized("Can’t read this file. Choose a .northstar_bak, GPX, KML or favorites JSON file.", "无法读取，请选择 .northstar_bak、GPX、KML 或收藏 JSON"))
         }
         return when {
             outer.optString("format") == Format -> decodeNorthstar(outer)
             outer.has("iv") && outer.has("payload") ->
-                error("不支持加密备份。可导入 .northstar_bak 或明文收藏 JSON")
+                error(localized("Encrypted backups aren’t supported. Choose .northstar_bak or plain-text favorites JSON.", "不支持加密备份。可导入 .northstar_bak 或明文收藏 JSON"))
             outer.optString("appName").trim().let { it.isEmpty() || it.equals("MocPOGO", true) } &&
                 (outer.optJSONArray("deliverFavorites") != null || outer.optJSONArray("walkFavorites") != null) ->
                 decodeMocPogo(outer)
-            else -> error("请选择 .northstar_bak、GPX、KML 或收藏 JSON")
+            else -> error(localized("Choose a .northstar_bak, GPX, KML or favorites JSON file.", "请选择 .northstar_bak、GPX、KML 或收藏 JSON"))
         }
     }
 
     private fun decodeNorthstar(root: JSONObject): DecodedLibraryBackup {
-        require(root.optInt("version", -1) == Version) { "不支持的本应用备份版本" }
+        require(root.optInt("version", -1) == Version) { localized("Unsupported Northstar backup version", "不支持的本应用备份版本") }
         val points = root.optJSONArray("points").toSavedPoints("latitude", "longitude")
         val routes = root.optJSONArray("routes").toSavedRoutes("points", "latitude", "longitude")
         return DecodedLibraryBackup(LibraryBackupSource.NORTHSTAR, points, routes, 0)
@@ -97,7 +99,7 @@ object LibraryBackupCodec {
         require(points.isNotEmpty() || routes.isNotEmpty() ||
             (root.optJSONArray("deliverFavorites")?.length() ?: 0) +
             (root.optJSONArray("walkFavorites")?.length() ?: 0) == 0
-        ) { "收藏中没有可读取的地点或路线" }
+        ) { localized("No readable places or routes", "收藏中没有可读取的地点或路线") }
         val ignored = (root.optJSONArray("deliverHistories")?.length() ?: 0) +
             (root.optJSONArray("walkHistories")?.length() ?: 0)
         return DecodedLibraryBackup(LibraryBackupSource.MOCPOGO, points, routes, ignored)
@@ -112,7 +114,7 @@ object LibraryBackupCodec {
                 add(
                     SavedPoint(
                         id = item.optString("id").ifBlank { "import-point-$index" },
-                        name = item.optString("name").trim().ifBlank { "未命名地点" },
+                        name = item.optString("name").trim().ifBlank { localized("Unnamed place", "未命名地点") },
                         point = point,
                     ),
                 )
@@ -141,7 +143,7 @@ object LibraryBackupCodec {
                 add(
                     SavedRoute(
                         id = item.optString("id").ifBlank { "import-route-$index" },
-                        name = item.optString("name").trim().ifBlank { "未命名路线" },
+                        name = item.optString("name").trim().ifBlank { localized("Unnamed route", "未命名路线") },
                         points = points,
                         plan = item.walkPlan(),
                     ),

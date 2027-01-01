@@ -1,5 +1,6 @@
 package com.kcorena.gpsjoystick.ui
 
+import com.kcorena.gpsjoystick.tr
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -64,7 +65,7 @@ class JoystickOverlayController(
                     app.controller.toggleRunning()
                     running = app.controller.state.value.running
                 } else {
-                    android.widget.Toast.makeText(context, "定位尚未就绪，请检查 Root 授权", android.widget.Toast.LENGTH_SHORT).show()
+                    android.widget.Toast.makeText(context, tr(R.string.root_required), android.widget.Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -185,10 +186,11 @@ class JoystickOverlayController(
             clipChildren = false
             clipToPadding = false
         }
-        fun action(icon: Int, label: String, fill: Int, click: () -> Unit): ElasticButton {
+        fun action(icon: Int, label: Int, fill: Int, click: () -> Unit): ElasticButton {
             val button = ElasticButton(context, toolbar = false).apply {
                 setImageResource(icon)
-                contentDescription = label
+                setTag(R.id.overlay_label, label)
+                contentDescription = tr(label)
                 discColor = fill
                 setPadding(scaled(11), scaled(11), scaled(11), scaled(11))
                 scaleType = ImageView.ScaleType.FIT_CENTER
@@ -197,9 +199,9 @@ class JoystickOverlayController(
             prompt.addView(button, LinearLayout.LayoutParams(scaled(48), scaled(48)))
             return button
         }
-        val cancel = action(R.drawable.ic_close, "取消结束路线", 0xFFE5F1EA.toInt()) { dismissStopPrompt() }
+        val cancel = action(R.drawable.ic_close, R.string.cancel_end, 0xFFE5F1EA.toInt()) { dismissStopPrompt() }
         prompt.addView(View(context), scaled(8), 1)
-        val confirm = action(R.drawable.ic_confirm, "确认结束路线", 0xFFB13E30.toInt()) {
+        val confirm = action(R.drawable.ic_confirm, R.string.confirm_end, 0xFFB13E30.toInt()) {
             if (!closingPrompt && stopPrompt === prompt && route === app.activeRoute.value) app.cancelRoute()
             dismissStopPrompt()
         }
@@ -248,6 +250,17 @@ class JoystickOverlayController(
         container?.findViewById<View>(R.id.overlay_end_route)?.isEnabled = true
         container?.findViewById<View>(R.id.overlay_resize)?.isEnabled = true
         stopPrompt = null
+    }
+
+    fun refreshLanguage() {
+        fun update(view: View) {
+            (view.getTag(R.id.overlay_label) as? Int)?.let { view.contentDescription = tr(it) }
+            if (view is android.view.ViewGroup) {
+                for (index in 0 until view.childCount) update(view.getChildAt(index))
+            }
+        }
+        container?.let(::update)
+        joystick?.let { it.running = it.running }
     }
 
     fun hide() {
@@ -351,21 +364,22 @@ internal fun createOverlay(context: Context, joystickView: JoystickView, onRetur
     }
     val tools = toolbar(R.id.overlay_tools)
     val sizing = toolbar(R.id.size_tools).apply { visibility = View.GONE }
-    fun control(viewId: Int, icon: Int, label: String, bar: LinearLayout = tools) = ElasticButton(context, toolbar = true).apply {
+    fun control(viewId: Int, icon: Int, label: Int, bar: LinearLayout = tools) = ElasticButton(context, toolbar = true).apply {
         id = viewId
         setImageResource(icon)
         scaleType = ImageView.ScaleType.CENTER
-        contentDescription = label
+        setTag(R.id.overlay_label, label)
+        contentDescription = tr(label)
         bar.addView(this, LinearLayout.LayoutParams(dp(41), dp(44)))
     }
-    control(R.id.overlay_return_to_app, R.drawable.ic_return_map, "返回地图")
+    control(R.id.overlay_return_to_app, R.drawable.ic_return_map, R.string.back_map)
         .setOnClickListener { onReturn() }
-    control(R.id.overlay_end_route, R.drawable.ic_end_route, "结束路线").apply {
+    control(R.id.overlay_end_route, R.drawable.ic_end_route, R.string.end_route).apply {
         visibility = if (joystickView.routeLocked) View.VISIBLE else View.GONE
     }
-    control(R.id.overlay_resize, R.drawable.ic_dial_size, "调整摇杆大小")
-    control(R.id.joystick_drag_handle, R.drawable.ic_drag, "拖动摇杆")
-    control(R.id.size_smaller, R.drawable.ic_dial_minus, "缩小摇杆", sizing)
+    control(R.id.overlay_resize, R.drawable.ic_dial_size, R.string.resize)
+    control(R.id.joystick_drag_handle, R.drawable.ic_drag, R.string.move_dial)
+    control(R.id.size_smaller, R.drawable.ic_dial_minus, R.string.smaller, sizing)
     sizing.addView(TextView(context).apply {
         id = R.id.size_value
         gravity = Gravity.CENTER
@@ -374,9 +388,9 @@ internal fun createOverlay(context: Context, joystickView: JoystickView, onRetur
         setSingleLine()
         accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
     }, LinearLayout.LayoutParams(dp(52), dp(44)))
-    control(R.id.size_larger, R.drawable.ic_dial_plus, "放大摇杆", sizing)
-    control(R.id.size_restore, R.drawable.ic_dial_reset, "恢复默认大小 100%", sizing)
-    control(R.id.size_done, R.drawable.ic_dial_done, "完成大小调整", sizing)
+    control(R.id.size_larger, R.drawable.ic_dial_plus, R.string.larger, sizing)
+    control(R.id.size_restore, R.drawable.ic_dial_reset, R.string.default_size, sizing)
+    control(R.id.size_done, R.drawable.ic_dial_done, R.string.finish_size, sizing)
     layout.addView(sizing, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, dp(44), Gravity.TOP or Gravity.CENTER_HORIZONTAL))
     layout.addView(tools, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, dp(44), Gravity.TOP or Gravity.CENTER_HORIZONTAL))
     return layout

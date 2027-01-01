@@ -1,5 +1,6 @@
 package com.kcorena.gpsjoystick.location
 
+import com.kcorena.gpsjoystick.R
 import com.kcorena.gpsjoystick.domain.GeoPoint
 import com.kcorena.gpsjoystick.domain.Geodesy
 
@@ -30,7 +31,7 @@ internal fun satelliteFix(message: String): DevicePosition? {
     val lon = coordinate(parts[5], parts[6], "E", "W", 180) ?: return null
     val speed = parts[7].toFloatOrNull() ?: 0f
     val course = parts[8].toFloatOrNull()?.takeIf { it >= 0 && it < 360 && speed > .8f }
-    return DevicePosition(GeoPoint(lat, lon), course, "卫星定位")
+    return DevicePosition(GeoPoint(lat, lon), course, R.string.satellite_fix)
 }
 
 private fun coordinate(value: String, side: String, pos: String, neg: String, limit: Int): Double? {

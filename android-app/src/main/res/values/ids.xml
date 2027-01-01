@@ -12,4 +12,5 @@
     <item name="size_restore" type="id" />
     <item name="size_done" type="id" />
     <item name="size_value" type="id" />
+    <item name="overlay_label" type="id" />
 </resources>

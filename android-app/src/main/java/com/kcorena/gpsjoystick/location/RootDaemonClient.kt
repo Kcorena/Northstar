@@ -1,5 +1,6 @@
 package com.kcorena.gpsjoystick.location
 
+import com.kcorena.gpsjoystick.R
 import android.content.Context
 import com.kcorena.gpsjoystick.domain.LocationState
 import com.kcorena.gpsjoystick.domain.GeoPoint
@@ -48,7 +49,7 @@ class RootDaemonClient(context: Context) {
             storage.readError()?.let { throw RootCommandException(it) }
             Thread.sleep(100L)
         }
-        throw RootCommandException("root 守护进程启动超时")
+        throw RootCommandException(R.string.daemon_timeout)
     }
 
     @Synchronized
@@ -123,7 +124,7 @@ class RootDaemonClient(context: Context) {
             // Never signal a recycled PID. A late daemon is asked to stop again
             // via the control file on retry.
             val alive = session.execute("kill -0 $pid 2>/dev/null")
-            if (alive.exitCode == 0) throw RootCommandException("定位进程暂未退出，请重试")
+            if (alive.exitCode == 0) throw RootCommandException(R.string.daemon_running)
             storage.pidFile.writeText("")
         }
         verifyProviders(session::execute)
@@ -153,11 +154,11 @@ class RootDaemonClient(context: Context) {
         } catch (failure: Exception) {
             session.close()
             if (failure is RootCommandException) throw failure
-            throw RootCommandException("Magisk 拒绝了 root 请求，请授权 Northstar 后重试")
+            throw RootCommandException(R.string.root_denied)
         }
         if (identity.exitCode != 0 || identity.output.lineSequence().lastOrNull() != "0") {
             session.close()
-            throw RootCommandException("未获得 root 权限，请在 Magisk 中授权 Northstar")
+            throw RootCommandException(R.string.grant_root)
         }
         return session
     }
@@ -165,7 +166,7 @@ class RootDaemonClient(context: Context) {
     private fun RootShellSession.requireSuccess(command: String) {
         val result = execute(command)
         if (result.exitCode != 0) {
-            throw RootCommandException(result.output.ifBlank { "root 守护进程命令执行失败" })
+            throw RootCommandException(R.string.command_failed, result.output.takeIf { it.isNotBlank() })
         }
     }
 
