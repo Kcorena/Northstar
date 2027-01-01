@@ -115,6 +115,8 @@ data class DaemonSnapshot(
     val currentRoute: Long = 0L,
     val walkStatus: WalkStatus = WalkStatus(),
 ) {
+    fun includesTeleport(fence: Long): Boolean = appliedControlGeneration >= fence
+
     fun encode(): String = String.format(
         Locale.US,
         "1|%.10f|%.10f|%.3f|%.3f|%.8f|%.8f|%b|%b|%d|%d|%d|%d|%d",

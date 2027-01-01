@@ -6,6 +6,9 @@ import com.kcorena.gpsjoystick.data.looksLikeCoordinate
 import com.kcorena.gpsjoystick.domain.GeoPoint
 import com.kcorena.gpsjoystick.domain.CameraStep
 import com.kcorena.gpsjoystick.domain.cameraStep
+import com.kcorena.gpsjoystick.domain.mapBottomInset
+import com.kcorena.gpsjoystick.domain.mapFocusY
+import com.kcorena.gpsjoystick.domain.teleportZoom
 import com.kcorena.gpsjoystick.domain.visibleRoute
 import com.kcorena.gpsjoystick.domain.LocationController
 import com.kcorena.gpsjoystick.domain.LocationState
@@ -17,6 +20,22 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class MapControlsTest {
+    @Test
+    fun trackingFocusMatchesThePaddedSelectionCamera() {
+        for (height in listOf(720, 1066, 2399, 2400)) {
+            assertEquals(height / 4.0, mapBottomInset(height), 0.0)
+            assertEquals(height * .375f, mapFocusY(height), .001f)
+            assertEquals(mapFocusY(height).toDouble(), (height - mapBottomInset(height)) / 2, .001)
+        }
+    }
+
+    @Test
+    fun onlySharedViewportTeleportsZoomIn() {
+        assertEquals(15.5, teleportZoom(15.5, 22.0, false), 0.0)
+        assertEquals(22.0, teleportZoom(15.5, 22.0, true), 0.0)
+        assertEquals(22.0, teleportZoom(22.0, 22.0, true), 0.0)
+    }
+
     @Test
     fun routePreviewTakesPriorityWithoutReplacingDraftOrResumingAFinishedWalk() {
         val active = listOf(origin, east)

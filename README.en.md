@@ -1,4 +1,4 @@
-![Northstar · GPS simulation for Android](docs/media/banner.en.png)
+![Northstar · Fake GPS joystick for Android](docs/media/banner.en.png)
 
 [**Download APK**](https://github.com/Kcorena/Northstar/releases/latest) · [简体中文](README.md) · [Build from source](#build-from-source) · [Report an issue](https://github.com/Kcorena/Northstar/issues)
 
@@ -50,7 +50,8 @@ Tap the joystick center to pause or resume a route. The ring stays locked even w
 
 ### Places and saved routes
 
-- **Recenter the map.** Selecting a search result or a saved place centers the map on it. The pin and crosshair buttons center the map on your selection and your virtual position respectively. Neither changes your location.
+- **Drop a pin.** Tapping the map leaves the view in place. Search results and saved places center the pin in the space above the bottom panel. When you confirm a teleport, the pin settles into a dot at that same center. If both positions were on screen, the map then zooms all the way in. The same center is used while moving.
+- **Recenter the map.** The pin and crosshair buttons center the map on your selection and your virtual position respectively. Neither changes your location.
 - **Save a place or route.** Tap the star to save, then the bookmark beside search to open your library. Expand a row to rename a place (**重命名**) or edit a route’s name and repeat settings (**编辑**).
 - **Preview a route.** Tap a saved route to see its one-way distance, point count and repeat settings. Your current walk continues. Tap the crosshair to fit the route, **返回收藏** to return to the list or × to return to the map. To switch routes, tap **开始路线** and confirm **传送并开始** (Teleport and start).
 

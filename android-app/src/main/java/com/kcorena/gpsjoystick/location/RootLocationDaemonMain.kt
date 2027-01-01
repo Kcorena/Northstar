@@ -16,7 +16,7 @@ object RootLocationDaemonMain {
     @JvmStatic
     fun main(arguments: Array<String>) {
         require(Process.myUid() == 0) { "root daemon must run as UID 0" }
-        val directory = File(arguments.single())
+        val directory = File(arguments.first())
         val controlFile = File(directory, "control")
         val stateFile = File(directory, "state")
         val errorFile = File(directory, "error")
@@ -30,10 +30,9 @@ object RootLocationDaemonMain {
             ?: error("missing initial daemon state")
         var state = snapshot.toLocationState()
         var appliedControlGeneration = snapshot.appliedControlGeneration
-        var appliedRepositionGeneration = DaemonReposition
-            .decode(repositionFile.readText())
-            ?.generation
-            ?: 0L
+        // A new request can arrive while Android is waiting for root access.
+        var appliedRepositionGeneration = arguments.getOrNull(1)?.toLongOrNull()
+            ?: DaemonReposition.decode(repositionFile.readText())?.generation ?: 0L
         var providersPrepared = false
         val initialRoute = DaemonRoute.decode(routeFile.readText())
         var appliedRouteGeneration = initialRoute?.generation ?: 0L

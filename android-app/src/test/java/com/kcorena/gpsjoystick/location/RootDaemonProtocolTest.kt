@@ -3,9 +3,25 @@ package com.kcorena.gpsjoystick.location
 import com.kcorena.gpsjoystick.domain.GeoPoint
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import com.kcorena.gpsjoystick.domain.LocationState
 import org.junit.Test
 
 class RootDaemonProtocolTest {
+    @Test
+    fun delayedFramesCannotRestoreAnEarlierTeleport() {
+        val old = DaemonSnapshot.from(LocationState(GeoPoint(1.0, 2.0)), 40L)
+        val first = old.copy(point = GeoPoint(1.1, 2.1), appliedControlGeneration = 41L)
+        val second = old.copy(point = GeoPoint(1.2, 2.2), appliedControlGeneration = 42L)
+        assertTrue(old.includesTeleport(0L))
+        assertFalse(old.includesTeleport(41L))
+        assertTrue(first.includesTeleport(41L))
+        assertFalse(first.includesTeleport(42L))
+        assertTrue(second.includesTeleport(42L))
+        assertTrue(second.copy(appliedControlGeneration = 43L).includesTeleport(42L))
+    }
+
     @Test
     fun controlRoundTripsWithoutLocaleDependentNumbers() {
         val original = DaemonControl(42L, true, false, 91.25, 1.4)

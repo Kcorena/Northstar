@@ -115,6 +115,7 @@ class LocationPublishingService : Service() {
                         // A tick can predate a drag even before the command writer wakes up.
                         // Only a live route can supply a new heading or finish a walk.
                         withContext(Dispatchers.Main.immediate) {
+                            if (!snapshot.includesTeleport(daemon.repositionFence)) return@withContext
                             app.updateWalkStatus(snapshot.currentRoute, snapshot.walkStatus)
                             app.finishIfCurrent(snapshot.completedRoute)
                             app.controller.applyTick(

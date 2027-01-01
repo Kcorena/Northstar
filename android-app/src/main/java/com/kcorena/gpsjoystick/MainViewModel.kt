@@ -79,7 +79,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         cancelRoute()
         controller.setPoint(point)
         if (state.value.simulationEnabled) {
-            app.daemonClient.reposition(point)
+            app.daemonClient.reposition(state.value)
         } else {
             persistInactiveState()
         }

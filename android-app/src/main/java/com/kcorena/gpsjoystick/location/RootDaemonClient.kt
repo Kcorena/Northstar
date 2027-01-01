@@ -16,6 +16,8 @@ class RootDaemonClient(context: Context) {
     private val repositionGeneration = AtomicLong(
         (DaemonReposition.decode(storage.repositionFile.readText())?.generation ?: 0L) + 1L,
     )
+    @Volatile
+    private var sessionBaseline = repositionGeneration.get() - 1L
     private val routeGeneration = AtomicLong(
         (DaemonRoute.decode(storage.routeFile.readText())?.generation ?: 0L) + 1L,
     )
@@ -36,7 +38,7 @@ class RootDaemonClient(context: Context) {
         val className = RootLocationDaemonMain::class.java.name
         val command = "if [ -s $pid ] && kill -0 \"\$(cat $pid)\" 2>/dev/null; then " +
             "echo already-running; else CLASSPATH=$apk nohup app_process /system/bin $className " +
-            "$directory >/dev/null 2>&1 & echo started; fi"
+            "$directory $sessionBaseline >/dev/null 2>&1 & echo started; fi"
         session.requireSuccess(command)
 
         repeat(30) {
@@ -48,6 +50,7 @@ class RootDaemonClient(context: Context) {
         throw RootCommandException("root 守护进程启动超时")
     }
 
+    @Synchronized
     fun updateControls(state: LocationState) {
         val generation = controlGeneration.getAndIncrement()
         storage.writeControl(
@@ -64,13 +67,22 @@ class RootDaemonClient(context: Context) {
 
     fun readSnapshot(): DaemonSnapshot? = storage.readSnapshot()
 
-    fun reposition(point: GeoPoint) {
+    // The daemon reads controls before the reposition file on every tick.
+    // Acknowledging a later control guarantees it also read the new position.
+    @Volatile
+    var repositionFence = 0L
+        private set
+
+    @Synchronized
+    fun reposition(state: LocationState) {
         storage.writeReposition(
             DaemonReposition(
                 generation = repositionGeneration.getAndIncrement(),
-                point = point,
+                point = state.point,
             ),
         )
+        updateControls(state)
+        repositionFence = latestControlGeneration
     }
 
     fun startRoute(points: List<GeoPoint>, plan: WalkPlan): Long {
@@ -94,6 +106,7 @@ class RootDaemonClient(context: Context) {
     }
 
     fun stop() {
+        sessionBaseline = repositionGeneration.get() - 1L
         val current = storage.readSnapshot()?.toLocationState()
             ?: LocationState(point = com.kcorena.gpsjoystick.domain.GeoPoint(0.0, 0.0))
         updateControls(current.withSimulationEnabled(false))
@@ -124,6 +137,7 @@ class RootDaemonClient(context: Context) {
     }
 
     fun recordFailedStart(state: LocationState) {
+        sessionBaseline = repositionGeneration.get() - 1L
         val stopped = state.withSimulationEnabled(false)
         updateControls(stopped)
         if (storage.pidFile.readText().trim().isEmpty()) {

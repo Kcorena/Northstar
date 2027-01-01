@@ -1,6 +1,7 @@
 package com.kcorena.gpsjoystick
 
 import android.animation.ValueAnimator
+import androidx.core.animation.doOnEnd
 import android.content.Intent
 import android.os.Bundle
 import android.provider.Settings
@@ -88,6 +89,9 @@ import com.kcorena.gpsjoystick.ui.GrowingPin
 import com.kcorena.gpsjoystick.domain.searchDuration
 import com.kcorena.gpsjoystick.domain.CameraStep
 import com.kcorena.gpsjoystick.domain.cameraStep
+import com.kcorena.gpsjoystick.domain.mapBottomInset
+import com.kcorena.gpsjoystick.domain.mapFocusY
+import com.kcorena.gpsjoystick.domain.teleportZoom
 import com.kcorena.gpsjoystick.domain.visibleRoute
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.geometry.LatLngBounds
@@ -125,8 +129,11 @@ class MainActivity : ComponentActivity() {
     private lateinit var marker: GrowingPin
     private var pinnedPoint by mutableStateOf<GeoPoint?>(null)
     private var selectionId = 0L
+    private var landing: GeoPoint? = null
+    private var collapse: ValueAnimator? = null
 
     private fun pin(point: GeoPoint?) {
+        endLanding()
         selectionId++
         pinnedPoint = point
         marker.hidePin()
@@ -140,7 +147,7 @@ class MainActivity : ComponentActivity() {
         map?.cancelTransitions()
         positionHeading()
         if (search) {
-            travelTo(point, mapView.height * .25) { arrived ->
+            travelTo(point, mapBottomInset(mapView.height)) { arrived ->
                 if (id == selectionId && !isDestroyed) {
                     positionHeading()
                     marker.reveal(animate = arrived)
@@ -159,12 +166,16 @@ class MainActivity : ComponentActivity() {
         marker.reveal(animate = false)
     }
 
+    private fun cameraAt(target: LatLng, zoom: Double, bottom: Double = mapBottomInset(mapView.height)) =
+        CameraUpdateFactory.newCameraPosition(
+            CameraPosition.Builder().target(target).zoom(zoom)
+                .padding(doubleArrayOf(0.0, 0.0, 0.0, bottom)).bearing(0.0).tilt(0.0).build(),
+        )
+
     private fun travelTo(point: GeoPoint, padding: Double, done: (Boolean) -> Unit = {}) {
         val ready = map ?: return done(false)
         val target = LatLng(point.latitude, point.longitude)
-        val position = CameraPosition.Builder().target(target).zoom(15.5)
-            .padding(doubleArrayOf(0.0, 0.0, 0.0, padding)).bearing(0.0).tilt(0.0).build()
-        val update = CameraUpdateFactory.newCameraPosition(position)
+        val update = cameraAt(target, 15.5, padding)
         if (!ValueAnimator.areAnimatorsEnabled()) {
             ready.moveCamera(update)
             done(true)
@@ -180,6 +191,84 @@ class MainActivity : ComponentActivity() {
         else ready.animateCamera(update, duration, callback)
     }
 
+    private fun endLanding() {
+        if (landing == null) return
+        landing = null
+        selectionId++
+        collapse?.apply {
+            removeAllListeners()
+            cancel()
+        }
+        collapse = null
+        map?.cancelTransitions()
+        marker.hidePin()
+        heading.alpha = 1f
+        lastDisplay = viewModel.state.value
+        positionHeading()
+    }
+
+    private fun teleport(point: GeoPoint) {
+        val ready = map ?: return
+        val id = ++selectionId
+        ready.cancelTransitions()
+        val target = LatLng(point.latitude, point.longitude)
+        val old = viewModel.state.value.point
+        val previous = ready.projection.toScreenLocation(LatLng(old.latitude, old.longitude))
+        val tip = ready.projection.toScreenLocation(target)
+        fun visible(p: android.graphics.PointF) =
+            p.x >= 0 && p.x < mapView.width && p.y >= 0 && p.y < mapView.height
+        val zoom = ready.cameraPosition.zoom
+        val finalZoom = teleportZoom(zoom, ready.maxZoomLevel, visible(previous) && visible(tip))
+
+        // Commit immediately. Only the presentation waits for the camera.
+        landing = point
+        pinnedPoint = null
+        pendingMapPoint = null
+        setTracking(false)
+        heading.alpha = 0f
+        marker.reveal(animate = false)
+        positionHeading()
+        viewModel.selectPoint(point)
+
+        fun finish() {
+            if (selectionId != id) return
+            endLanding()
+            if (viewModel.state.value.running) centerCurrent()
+        }
+        fun moveTo(zoomLevel: Double, millis: Int, next: () -> Unit) {
+            ready.easeCamera(cameraAt(target, zoomLevel), millis, object : MapLibreMap.CancelableCallback {
+                override fun onFinish() { if (selectionId == id) next() }
+                override fun onCancel() { if (selectionId == id) endLanding() }
+            })
+        }
+        fun foldPin() {
+            collapse = ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = 340L
+                addUpdateListener {
+                    val progress = it.animatedValue as Float
+                    marker.fold(progress)
+                    heading.alpha = ((progress - .72f) / .28f).coerceIn(0f, 1f)
+                }
+                doOnEnd {
+                    collapse = null
+                    marker.hidePin()
+                    heading.alpha = 1f
+                    if (finalZoom > zoom) moveTo(finalZoom, 480, ::finish) else finish()
+                }
+                start()
+            }
+        }
+        if (!ValueAnimator.areAnimatorsEnabled()) {
+            jumpTo(target, finalZoom)
+            finish()
+        } else if (kotlin.math.abs(tip.x - mapView.width / 2f) < 1f &&
+            kotlin.math.abs(tip.y - mapFocusY(mapView.height)) < 1f) {
+            foldPin()
+        } else {
+            moveTo(zoom, 360, ::foldPin)
+        }
+    }
+
     private var multiPointDraft by mutableStateOf<List<GeoPoint>>(emptyList())
     private var showLibrary by mutableStateOf(false)
     private var routePreview by mutableStateOf<SavedRoute?>(null)
@@ -193,6 +282,7 @@ class MainActivity : ComponentActivity() {
             Toast.makeText(this, "路线至少需要两个点", Toast.LENGTH_SHORT).show()
             return
         }
+        endLanding()
         routePreview = saved
         previewSpace = 0
         selectionId++
@@ -381,12 +471,7 @@ class MainActivity : ComponentActivity() {
                             pendingMapPoint = null
                             updateMapMarker(viewModel.state.value)
                         },
-                        onTeleport = { point ->
-                            pin(null)
-                            viewModel.selectPoint(point)
-                            pendingMapPoint = null
-                            centerCurrent()
-                        },
+                        onTeleport = ::teleport,
                         onStartDirectRoute = { point ->
                             pin(null)
                             pendingMapPoint = null
@@ -532,9 +617,15 @@ class MainActivity : ComponentActivity() {
             map = readyMap
             readyMap.uiSettings.isRotateGesturesEnabled = false
             readyMap.uiSettings.isTiltGesturesEnabled = false
+            readyMap.addOnCameraMoveStartedListener { reason ->
+                if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) endLanding()
+            }
             readyMap.addOnCameraMoveListener { positionHeading() }
             readyMap.addOnCameraIdleListener { positionHeading() }
-            mapView.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> positionHeading() }
+            mapView.addOnLayoutChangeListener { _, _, _, right, bottom, _, _, oldRight, oldBottom ->
+                if (tracking && (right != oldRight || bottom != oldBottom)) centerCurrent()
+                positionHeading()
+            }
             readyMap.addOnMapClickListener { coordinate ->
                 if (routePreview != null) return@addOnMapClickListener true
                 val point = GeoPoint(coordinate.latitude, coordinate.longitude)
@@ -619,23 +710,23 @@ class MainActivity : ComponentActivity() {
 
     private fun setTracking(enabled: Boolean) {
         val ready = map ?: return
-        if (tracking == enabled) return
+        if (!tracking && !enabled) return
         tracking = enabled
         ready.uiSettings.isScrollGesturesEnabled = !enabled
-        ready.uiSettings.focalPoint = if (enabled) android.graphics.PointF(mapView.width / 2f, mapView.height / 2f) else null
+        ready.uiSettings.focalPoint = if (enabled) android.graphics.PointF(mapView.width / 2f, mapFocusY(mapView.height)) else null
     }
 
     private fun positionHeading() {
         val ready = map ?: return
-        pinnedPoint?.let { point ->
+        (landing ?: pinnedPoint)?.let { point ->
             val screen = ready.projection.toScreenLocation(LatLng(point.latitude, point.longitude))
             marker.anchor(screen.x, screen.y)
         }
         if (tracking) {
             heading.translationX = 0f
-            heading.translationY = 0f
+            heading.translationY = mapFocusY(mapView.height) - mapView.height / 2f
         } else {
-            val point = viewModel.state.value.point
+            val point = landing ?: viewModel.state.value.point
             val screen = ready.projection.toScreenLocation(LatLng(point.latitude, point.longitude))
             heading.translationX = screen.x - mapView.width / 2f
             heading.translationY = screen.y - mapView.height / 2f
@@ -645,6 +736,10 @@ class MainActivity : ComponentActivity() {
     private fun updateMapMarker(state: LocationState) {
         val ready = map ?: return
         if (routeSource == null) return
+        if (landing != null) {
+            heading.rotation = state.bearingDegrees.toFloat()
+            return
+        }
         val browsing = routePreview != null || pendingMapPoint != null || multiPointDraft.isNotEmpty()
         val step = cameraStep(lastDisplay, state, browsing, tracking)
         heading.visibility = android.view.View.VISIBLE
@@ -654,7 +749,7 @@ class MainActivity : ComponentActivity() {
             CameraStep.CENTER -> centerCurrent()
             CameraStep.TRACK -> {
                 val target = LatLng(state.point.latitude, state.point.longitude)
-                ready.easeCamera(CameraUpdateFactory.newLatLng(target), 200, false)
+                ready.easeCamera(cameraAt(target, ready.cameraPosition.zoom), 200, false)
             }
             CameraStep.HOLD -> Unit
         }
@@ -663,6 +758,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun centerCurrent() {
+        endLanding()
         val state = viewModel.state.value
         val ready = map ?: return
         setTracking(state.running && pendingMapPoint == null && multiPointDraft.isEmpty())
@@ -670,11 +766,9 @@ class MainActivity : ComponentActivity() {
         jumpTo(LatLng(state.point.latitude, state.point.longitude), zoom)
     }
 
-    private fun jumpTo(target: LatLng, zoom: Double, bottom: Double = 0.0) {
+    private fun jumpTo(target: LatLng, zoom: Double) {
         val ready = map ?: return
-        val position = CameraPosition.Builder().target(target).zoom(zoom)
-            .padding(doubleArrayOf(0.0, 0.0, 0.0, bottom)).bearing(0.0).tilt(0.0).build()
-        ready.moveCamera(CameraUpdateFactory.newCameraPosition(position))
+        ready.moveCamera(cameraAt(target, zoom))
         positionHeading()
     }
 
@@ -711,6 +805,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        endLanding()
         mapView.onStop()
         super.onStop()
     }
@@ -721,6 +816,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        endLanding()
         selectionId++
         map?.cancelTransitions()
         mapView.onDestroy()

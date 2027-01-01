@@ -2,6 +2,14 @@ package com.kcorena.gpsjoystick.domain
 
 internal enum class CameraStep { BROWSE, CENTER, TRACK, HOLD }
 
+// MapLibre uses physical pixels for camera padding. Keep the pin tip, the
+// heading overlay and the gesture focus on the very same map coordinate.
+internal fun mapBottomInset(height: Int) = height * .25
+internal fun mapFocusY(height: Int) = ((height - mapBottomInset(height)) / 2).toFloat()
+
+internal fun teleportZoom(current: Double, maximum: Double, bothVisible: Boolean) =
+    if (bothVisible) maximum else current
+
 // A preview overlays the current session. Closing it reveals the latest
 // active route or the unfinished draft, not a snapshot from when it opened.
 internal fun visibleRoute(

@@ -22,35 +22,67 @@ private val mistWhite = 0xFFFAFFFC.toInt()
 internal fun selectionPin(resources: Resources, destination: Boolean = false): Bitmap {
     val d = resources.displayMetrics.density * if (destination) .78f else 1f
     val image = Bitmap.createBitmap(resources.displayMetrics, (48*d).roundToInt(), (54*d).roundToInt(), Bitmap.Config.ARGB_8888)
-    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        strokeJoin = Paint.Join.ROUND
-        strokeCap = Paint.Cap.ROUND
+    PinFace().draw(Canvas(image), d, destination, 0f)
+    return image
+}
+
+private class PinFace {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val outline = Path()
+    private val glaze = LinearGradient(0f, -19f, 0f, 25f, Color.WHITE, 0xFFD9EFE6.toInt(), Shader.TileMode.CLAMP)
+    private val star = Path().apply {
+        moveTo(0f, -8.5f)
+        lineTo(2.2f, -2.2f)
+        lineTo(7f, 0f)
+        lineTo(2.2f, 2.2f)
+        lineTo(0f, 8.5f)
+        lineTo(-2.2f, 2.2f)
+        lineTo(-7f, 0f)
+        lineTo(-2.2f, -2.2f)
+        close()
     }
-    Canvas(image).apply {
+
+    fun draw(canvas: Canvas, d: Float, destination: Boolean, fold: Float) = with(canvas) {
+        paint.style = Paint.Style.FILL
+        paint.strokeJoin = Paint.Join.ROUND
+        paint.strokeCap = Paint.Cap.ROUND
+        save()
         scale(d, d)
-        translate(24f, 22f)
-        val outline = Path().apply {
-            moveTo(0f, 31f)
-            cubicTo(-4f, 21f, -20f, 16f, -20f, 0f)
-            cubicTo(-20f, -26.6f, 20f, -26.6f, 20f, 0f)
-            cubicTo(20f, 16f, 4f, 21f, 0f, 31f)
+        // The head descends to the original tip. The two lower curves
+        // lose their point and meet as a circle matching HeadingView.
+        translate(24f, 22f + 31f * fold)
+        val r = 20f - 9f * fold
+        val h = 31f - 20f * fold
+        val neck = 4f + 2.08f * fold
+        val shoulder = 16f - 9.92f * fold
+        outline.apply {
+            rewind()
+            moveTo(0f, h)
+            cubicTo(-neck, 21f - 10f * fold, -r, shoulder, -r, 0f)
+            cubicTo(-r, -1.33f*r, r, -1.33f*r, r, 0f)
+            cubicTo(r, shoulder, neck, 21f - 10f * fold, 0f, h)
             close()
         }
         paint.color = mistWhite
         paint.setShadowLayer(2f, 0f, 1.4f, 0x570A493E)
         drawPath(outline, paint)
         paint.clearShadowLayer()
-        paint.shader = LinearGradient(0f, -19f, 0f, 25f, Color.WHITE, 0xFFD9EFE6.toInt(), Shader.TileMode.CLAMP)
+        val detailAlpha = (255f * (1f - fold)).roundToInt()
+        paint.shader = glaze
+        paint.alpha = detailAlpha
         drawPath(outline, paint)
         paint.shader = null
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = .9f
         paint.color = 0xFF609B89.toInt()
+        paint.alpha = detailAlpha
         drawPath(outline, paint)
         save()
+        scale(r / 20f, r / 20f)
         repeat(24) {
             val major = it % 6 == 0
             paint.color = if (major) dialGreen else 0xFF86AC9F.toInt()
+            paint.alpha = detailAlpha
             paint.strokeWidth = if (major) 1.6f else 1f
             drawLine(0f, -17f, 0f, if (major) -14f else -15.5f, paint)
             rotate(15f)
@@ -58,26 +90,17 @@ internal fun selectionPin(resources: Resources, destination: Boolean = false): B
         restore()
         paint.style = Paint.Style.FILL
         paint.color = dialGreen
-        drawCircle(0f, 0f, 11.5f, paint)
+        drawCircle(0f, 0f, 11.5f - 3.5f * fold, paint)
         paint.color = mistWhite
         if (destination) {
             drawRoundRect(-4f, -4f, 4f, 4f, 1.3f, 1.3f, paint)
         } else {
-            val star = Path().apply {
-                moveTo(0f, -8.5f)
-                lineTo(2.2f, -2.2f)
-                lineTo(7f, 0f)
-                lineTo(2.2f, 2.2f)
-                lineTo(0f, 8.5f)
-                lineTo(-2.2f, 2.2f)
-                lineTo(-7f, 0f)
-                lineTo(-2.2f, -2.2f)
-                close()
-            }
+            paint.alpha = detailAlpha
+            scale(1f - fold, 1f - fold)
             drawPath(star, paint)
         }
+        restore()
     }
-    return image
 }
 
 /** A screen-space heading cone. Rotation and translation do not rebuild map sources. */
@@ -129,6 +152,8 @@ internal class HeadingView(context: Context) : View(context) {
 
 /** The pivot stays on the selected coordinate while the head grows upward. */
 internal class GrowingPin(context: Context) : ImageView(context) {
+    private val morph = PinFace()
+    private var progress = 0f
     private val face = selectionPin(resources)
     private val tipX = face.width / 2f
     private val tipY = face.height * 53f / 54f
@@ -140,6 +165,8 @@ internal class GrowingPin(context: Context) : ImageView(context) {
 
     init {
         setImageBitmap(face)
+        // Leave room for the dot below the former tip.
+        setPadding(0, 0, 0, (12f * resources.displayMetrics.density).roundToInt())
         visibility = INVISIBLE
         pivotX = tipX
         pivotY = tipY
@@ -156,8 +183,19 @@ internal class GrowingPin(context: Context) : ImageView(context) {
         visibility = INVISIBLE
     }
 
+    fun fold(value: Float) {
+        progress = value
+        invalidate()
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        if (progress == 0f) super.onDraw(canvas)
+        else morph.draw(canvas, resources.displayMetrics.density, false, progress)
+    }
+
     fun reveal(animate: Boolean) {
         rise.reset()
+        fold(0f)
         visibility = VISIBLE
         scaleX = if (animate) 0f else 1f
         scaleY = scaleX
