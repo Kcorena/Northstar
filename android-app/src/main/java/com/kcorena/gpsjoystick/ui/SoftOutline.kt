@@ -35,9 +35,9 @@ internal class SoftOutline {
     fun radius(i: Int, radius: Float, depth: Float, growth: Float): Float =
         radius * (1f + growth * depth.coerceIn(-.35f, 1f) * (1f + .76f * bulge[i]))
 
-    fun trace(path: Path, radius: Float, depth: Float, growth: Float, wave: DragWave? = null, lag: Int = 0) {
+    fun trace(path: Path, radius: Float, depth: Float, growth: Float, wave: DragWave? = null, lag: Int = 0, strength: Float = 1f) {
         for (i in xs.indices) {
-            val r = radius(i, radius, depth, growth) + (wave?.offset(i, lag) ?: 0f)
+            val r = radius(i, radius, depth, growth) + (wave?.offset(i, lag) ?: 0f) * strength
             xs[i] = r * xUnit[i]
             ys[i] = r * yUnit[i]
         }
@@ -51,45 +51,77 @@ internal class SoftOutline {
     }
 }
 
-// A damped 2D oscillator driven only by actual window displacement in dp.
+// Model the rim as a spring relative to the moving window. When the handle
+// stops, its last velocity carries the rim forward before it swings back.
 internal class DragWave {
     private var x = 0f
     private var y = 0f
     private var vx = 0f
     private var vy = 0f
     private var last = 0L
+    private var moved = 0L
+    private var driveX = 0f
+    private var driveY = 0f
     val active get() = last != 0L
 
     fun push(dx: Float, dy: Float, now: Long) {
         if (dx == 0f && dy == 0f) return
         advance(now)
+        val dt = if (moved == 0L) 16f else (now - moved).coerceIn(5L, 48L).toFloat()
+        val blend = dt / (dt + 22f)
+        driveX += ((dx / dt * 280f).coerceIn(-165f, 165f) - driveX) * blend
+        driveY += ((dy / dt * 280f).coerceIn(-165f, 165f) - driveY) * blend
+        vx = (vx - dx * 2.8f).coerceIn(-96f, 96f)
+        vy = (vy - dy * 2.8f).coerceIn(-96f, 96f)
+        moved = now
         last = now
-        vx = (vx - dx * 2.2f).coerceIn(-58f, 58f)
-        vy = (vy - dy * 2.2f).coerceIn(-58f, 58f)
+    }
+
+    fun release(now: Long) {
+        advance(now)
+        if (moved != 0L) coast()
+    }
+
+    private fun coast() {
+        vx += driveX
+        vy += driveY
+        moved = 0L
+        driveX = 0f
+        driveY = 0f
     }
 
     fun advance(now: Long) {
         if (!active || now <= last) return
+        // A finger can stop moving without lifting off the drag handle.
+        if (moved != 0L && now >= moved + 48L) {
+            integrate(moved + 48L)
+            coast()
+        }
+        integrate(now)
+        if (moved == 0L && x*x + y*y + (vx*vx + vy*vy) / 400f < .0004f) reset()
+    }
+
+    private fun integrate(now: Long) {
         val dt = (now - last) / 1000f
         last = now
-        val decay = exp(-8.5f * dt)
+        val decay = exp(-5.8f * dt)
         val c = cos(20f * dt) * decay
         val s = sin(20f * dt) * decay / 20f
         val oldX = x
         val oldY = y
-        x = oldX * (c + 8.5f * s) + vx * s
-        y = oldY * (c + 8.5f * s) + vy * s
-        vx = vx * (c - 8.5f * s) - 472.25f * oldX * s
-        vy = vy * (c - 8.5f * s) - 472.25f * oldY * s
-        if (x*x + y*y + (vx*vx + vy*vy) / 400f < .0002f) reset()
+        x = oldX * (c + 5.8f * s) + vx * s
+        y = oldY * (c + 5.8f * s) + vy * s
+        vx = vx * (c - 5.8f * s) - 433.64f * oldX * s
+        vy = vy * (c - 5.8f * s) - 433.64f * oldY * s
     }
 
     fun offset(i: Int, lag: Int = 0): Float {
         if (!active) return 0f
         val a = (i * 3 + lag) % SAMPLES
         val b = (i * 2 + lag) % SAMPLES
-        val ripple = x * xUnit[a] + y * yUnit[a] + .48f * (x * yUnit[b] - y * xUnit[b])
-        return 1.88f * ripple / sqrt(1.55f + ripple * ripple)
+        val ripple = .54f * (x * xUnit[i] + y * yUnit[i]) +
+            .56f * (x * xUnit[a] + y * yUnit[a]) + .32f * (x * yUnit[b] - y * xUnit[b])
+        return 5.6f * ripple / sqrt(12f + ripple * ripple)
     }
 
     fun reset() {
@@ -98,5 +130,8 @@ internal class DragWave {
         vx = 0f
         vy = 0f
         last = 0L
+        moved = 0L
+        driveX = 0f
+        driveY = 0f
     }
 }

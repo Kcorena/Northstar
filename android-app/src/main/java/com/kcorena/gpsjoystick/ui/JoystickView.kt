@@ -67,6 +67,12 @@ class JoystickView @JvmOverloads constructor(
         postInvalidateOnAnimation()
     }
 
+    internal fun onDragEnd() {
+        wave.release(SystemClock.uptimeMillis())
+        if (wave.active) postInvalidateOnAnimation()
+    }
+
+    private val depthPaint = DiscLighting()
     private val centerPressure = ViewSpring { invalidate() }
     private val rimPressure = ViewSpring { invalidate() }
     internal var onMorph: ((Float) -> Unit)? = null
@@ -135,7 +141,7 @@ class JoystickView @JvmOverloads constructor(
         paint.style = Paint.Style.FILL
         paint.color = 0x21114235
         save()
-        translate(0f, 1.7f - (wave.offset(24) - .8f).coerceAtLeast(0f))
+        translate(0f, 1.7f)
         if (moving) drawPath(edgePath, paint) else drawRoundRect(-w, -h, w, h, h, h, paint)
         restore()
         paint.color = Color.WHITE
@@ -166,20 +172,20 @@ class JoystickView @JvmOverloads constructor(
                 index % 4 == 0 -> -44f
                 else -> -47f
             }
-            val drift = if (moving) wave.offset(index, 2) * .78f else 0f
+            val drift = if (moving) wave.offset(index, 2) * .52f else 0f
             drawLine(0f, -50f - drift, 0f, start - drift, paint)
             rotate(7.5f)
         }
         restore()
         paint.color = 0xff087259.toInt()
         paint.style = Paint.Style.FILL
-        drawCircle(0f, -54f - wave.offset(0), 1.45f, paint)
+        drawCircle(0f, -54f - wave.offset(0) * .82f, 1.45f, paint)
         save()
         rotate(direction)
         // Extend the arc symmetrically around the selected bearing. The compass
         // behind it and the touch coordinates do not change while steering.
         val sweep = 38f + 32f * rim
-        if (moving) translate(0f, -wave.offset(JoystickMath.displayDegrees(bearingDegrees) * 48 / 360, 4))
+        if (moving) translate(0f, -wave.offset(JoystickMath.displayDegrees(bearingDegrees) * 48 / 360, 4) * .53f)
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = 16f
         paint.color = 0xff066553.toInt()
@@ -192,14 +198,9 @@ class JoystickView @JvmOverloads constructor(
         restore()
         val depth = centerPressure.value.coerceIn(-.35f, 1f)
         paint.style = Paint.Style.FILL
-        outline.trace(edgePath, CENTER_RADIUS, depth, CENTER_GROWTH, wave, 9)
-        paint.color = 0x2411372f
-        save()
-        translate(0f, 1.4f - depth)
-        drawPath(edgePath, paint)
-        restore()
-        paint.color = 0xff075e50.toInt()
-        drawPath(edgePath, paint)
+        outline.trace(edgePath, CENTER_RADIUS, depth, CENTER_GROWTH, wave, 9, .32f)
+        depthPaint.draw(this, edgePath, CENTER_RADIUS, 0xff075e50.toInt(), depth)
+        translate(0f, 1.5f * depth)
         val icon = 1f - .26f * depth
         scale(icon, icon)
         paint.color = Color.WHITE

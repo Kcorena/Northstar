@@ -38,8 +38,8 @@ class JoystickOverlayController(
         if (container != null) return true
         if (!Settings.canDrawOverlays(context)) return false
 
-        val size = dp(166)
-        val span = dp(124)
+        val size = dp(172)
+        val span = dp(132)
         val joystickView = JoystickView(context).apply {
             id = R.id.virtual_joystick
             bearingDegrees = app.controller.state.value.bearingDegrees
@@ -239,6 +239,7 @@ class JoystickOverlayController(
                     true
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    joystick?.onDragEnd()
                     if (event.actionMasked == MotionEvent.ACTION_UP) handle.performClick()
                     preferences.edit {
                         putInt("x", params.x)
@@ -264,6 +265,7 @@ internal fun createOverlay(context: Context, joystickView: JoystickView, onRetur
         joystickView,
         FrameLayout.LayoutParams(dp(120), dp(120)).apply {
             gravity = Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM
+            bottomMargin = dp(6)
         },
     )
     val tools = LinearLayout(context).apply {

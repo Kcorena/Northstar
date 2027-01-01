@@ -35,10 +35,26 @@ class SoftOutlineTest {
         wave.advance(150L)
         assertTrue(wave.active)
         assertTrue((0..47).any { wave.offset(it) > 1f })
-        assertTrue((0..47).all { kotlin.math.abs(wave.offset(it)) <= 1.88f })
-        wave.advance(1200L)
+        assertTrue((0..47).all { kotlin.math.abs(wave.offset(it)) <= 5.6f })
+        wave.advance(1600L)
         assertFalse(wave.active)
         assertEquals(0f, wave.offset(0), .001f)
+    }
+
+    @Test
+    fun stoppingWithoutLiftingAlsoProducesASwingAndDecay() {
+        for (lift in listOf(true, false)) {
+            val wave = DragWave()
+            for (i in 1..30) wave.push(9f, 0f, i * 16L)
+            if (lift) wave.release(480L)
+            val peaks = (0..80).map { frame ->
+                wave.advance(480L + frame * 16L)
+                wave.offset(5)
+            }
+            assertTrue(peaks.max() > 2f)
+            assertTrue(peaks.drop(12).min() < -.6f)
+            assertFalse(wave.active)
+        }
     }
 
     @Test
