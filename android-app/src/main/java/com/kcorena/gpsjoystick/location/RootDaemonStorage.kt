@@ -10,6 +10,9 @@ class RootDaemonStorage(filesDir: File) {
     val pidFile = File(directory, "pid")
     val repositionFile = File(directory, "reposition")
     val routeFile = File(directory, "route")
+    private val fixDeadline = File(directory, "device-fix-until")
+
+    fun setFixDeadline(deadline: Long) = writeAtomically(fixDeadline, deadline.toString())
 
     init {
         listOf(controlFile, stateFile, errorFile, pidFile, repositionFile, routeFile).forEach {

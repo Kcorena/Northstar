@@ -85,11 +85,11 @@ internal fun MapUtilityButtons(
     onDevice: () -> Unit,
 ) {
     var restoring by rememberSaveable { mutableStateOf(false) }
-    if (restoring) {
+    if (restoring && virtual && !busy) {
         NorthstarDialog(
-            R.drawable.ic_real_position, "回到真实位置？", { restoring = false },
-            "停止并返回", { restoring = false; onDevice() },
-        ) { Text("停止虚拟定位和当前路线，使用手机新获取的位置。") }
+            R.drawable.ic_reset_origin, "以当前位置为起点？", { restoring = false },
+            "移到当前位置", { restoring = false; onDevice() },
+        ) { Text("结束当前移动，将虚拟位置移到手机所在处，并在地图上居中。") }
     }
     var focusing by rememberSaveable { mutableStateOf(false) }
     var viewingPin by rememberSaveable(pinnedPoint) { mutableStateOf(false) }
@@ -117,9 +117,13 @@ internal fun MapUtilityButtons(
             HorizontalDivider(Modifier.width(22.dp))
             ToolIcon(R.drawable.ic_focus, "回到当前虚拟位置", { focusing = true }, enabled = virtual && !busy)
             HorizontalDivider(Modifier.width(22.dp))
-            ToolIcon(R.drawable.ic_real_position, "回到真实位置", {
-                if (virtual) restoring = true else onDevice()
-            }, tint = DeviceBlue, enabled = !busy)
+            if (virtual) {
+                ToolIcon(R.drawable.ic_reset_origin, "将虚拟位置移到手机所在处", { restoring = true }, enabled = !busy)
+            } else {
+                RoundControl({}, enabled = false) {
+                    Icon(painterResource(R.drawable.ic_real_position), "虚拟定位已关闭", tint = DeviceBlue)
+                }
+            }
         }
     }
 }
@@ -246,6 +250,7 @@ internal fun StatusCard(
     onToggleRoute: () -> Unit = {},
     onEndRoute: () -> Unit = {},
     device: DevicePosition = DevicePosition(),
+    locating: Boolean = false,
     onDevice: () -> Unit = {},
 ) {
     val host = LocalView.current
@@ -259,6 +264,7 @@ internal fun StatusCard(
     val point = if (real) device.point else state.point.takeIf { enabled && !stopping && !failed }
     val status = when {
         stopping -> "正在停止虚拟定位"
+        locating -> "获取当前位置…"
         failed -> "停止未确认"
         real -> device.message
         deliveryStatus is DeliveryStatus.Error -> "定位异常"
@@ -361,7 +367,7 @@ internal fun StatusCard(
                         }
                         ActionButton(
                             onClick = { onSimulationEnabledChanged(!enabled && !failed) },
-                            enabled = !stopping,
+                            enabled = !stopping && (enabled || !locating),
                             modifier = Modifier.weight(1.16f).heightIn(min = 48.dp),
                             contentPadding = PaddingValues(horizontal = 6.dp),
                         ) {

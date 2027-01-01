@@ -13,17 +13,30 @@ import android.os.SystemClock
 import androidx.core.location.LocationCompat
 import androidx.core.location.LocationListenerCompat
 import com.kcorena.gpsjoystick.domain.GeoPoint
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.withTimeoutOrNull
+
+internal const val FIX_WINDOW_MS = 20_000L
+
+internal fun waitingForDevice(deadline: String, now: Long): Boolean {
+    val until = deadline.toLongOrNull() ?: return false
+    return until > now && until <= now + FIX_WINDOW_MS
+}
 
 internal data class DevicePosition(
     val point: GeoPoint? = null,
     val bearing: Float? = null,
     val message: String = "等待真实定位",
-)
+    val receivedAt: Long = 0L,
+    val preciseSource: Boolean = false,
+) {
+    fun currentPoint(now: Long) = point?.takeIf { receivedAt > 0 && now - receivedAt in 0L..8_000L }
+}
 
 internal fun isFreshFix(mock: Boolean, measured: Long, since: Long, now: Long): Boolean =
     !mock && measured >= since && now - measured in 0L..15_000_000_000L
 
-/** Foreground-only. Never copy device coordinates into the simulation controller. */
+/** Foreground only. Starting or moving a simulation requires an explicit action. */
 internal class DeviceLocator(private val context: Context) {
     private val manager = context.getSystemService(LocationManager::class.java)
     private val handler = Handler(Looper.getMainLooper())
@@ -36,6 +49,25 @@ internal class DeviceLocator(private val context: Context) {
 
     fun permitted() = allowed(Manifest.permission.ACCESS_COARSE_LOCATION) ||
         allowed(Manifest.permission.ACCESS_FINE_LOCATION)
+
+    fun available() = permitted() && manager.isLocationEnabled
+
+    suspend fun acquire(previous: GeoPoint): GeoPoint? {
+        val precise = CompletableDeferred<GeoPoint>()
+        val anyFix = CompletableDeferred<GeoPoint>()
+        try {
+            listen(previous) { fix ->
+                if (fix.point != null) {
+                    anyFix.complete(fix.point)
+                    if (fix.preciseSource) precise.complete(fix.point)
+                }
+            }
+            return withTimeoutOrNull(6_000L) { precise.await() }
+                ?: withTimeoutOrNull(9_000L) { anyFix.await() }
+        } finally {
+            clear()
+        }
+    }
 
     fun clear() {
         expiry?.let { handler.removeCallbacks(it) }
@@ -62,7 +94,7 @@ internal class DeviceLocator(private val context: Context) {
         }
         fun accept(position: DevicePosition) {
             repeated = false
-            report(position)
+            report(position.copy(receivedAt = SystemClock.elapsedRealtime()))
             handler.removeCallbacks(timeout)
             handler.postDelayed(timeout, 30_000L)
         }
@@ -88,7 +120,7 @@ internal class DeviceLocator(private val context: Context) {
                 val course = location.bearing.takeIf {
                     location.hasBearing() && it.isFinite() && (!location.hasSpeed() || location.speed > .4f)
                 }
-                accept(DevicePosition(point, course, "系统定位"))
+                accept(DevicePosition(point, course, "系统定位", preciseSource = location.provider == LocationManager.GPS_PROVIDER))
             }
 
             override fun onProviderDisabled(provider: String) {
@@ -123,11 +155,9 @@ internal class DeviceLocator(private val context: Context) {
                     return@OnNmeaMessageListener
                 }
                 val fix = satelliteFix(message) ?: return@OnNmeaMessageListener
-                if (repeatsSimulation(fix.point ?: return@OnNmeaMessageListener, lastVirtual, null)) {
-                    return@OnNmeaMessageListener
-                }
+                // A real RMC fix may coincide with an origin the user just chose.
                 lastSatellite = SystemClock.elapsedRealtimeNanos()
-                accept(fix)
+                accept(fix.copy(preciseSource = true))
             }
             try {
                 if (manager.addNmeaListener(nmea, handler)) satellite = nmea

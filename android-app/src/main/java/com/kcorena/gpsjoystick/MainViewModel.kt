@@ -88,6 +88,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         setSimulationEnabled(true)
     }
 
+    fun startAtDevice(point: GeoPoint) {
+        if (state.value.simulationEnabled || deliveryStatus.value == DeliveryStatus.Stopping) return
+        controller.setRunning(false)
+        controller.setHorizontalAccuracyMeters(VirtualLocationFingerprint.CURRENT_ACCURACY_METERS)
+        selectPoint(point)
+        setSimulationEnabled(true)
+    }
+
+    fun beginDeviceLookup(deadline: Long) {
+        controller.setRunning(false)
+        cancelRoute()
+        app.daemonStorage.setFixDeadline(deadline)
+    }
+
+    fun endDeviceLookup() = app.daemonStorage.setFixDeadline(0)
+
     fun selectPoint(point: GeoPoint): Boolean {
         cancelRoute()
         controller.setPoint(point)

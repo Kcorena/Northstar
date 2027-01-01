@@ -58,6 +58,11 @@ import com.kcorena.gpsjoystick.data.SavedRoute
 import com.kcorena.gpsjoystick.location.DeliveryStatus
 import com.kcorena.gpsjoystick.location.DeviceLocator
 import com.kcorena.gpsjoystick.location.DevicePosition
+import com.kcorena.gpsjoystick.location.FIX_WINDOW_MS
+import android.os.SystemClock
+import androidx.lifecycle.withResumed
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.CancellationException
 import com.kcorena.gpsjoystick.location.LocationPublishingService
 import com.kcorena.gpsjoystick.ui.NorthstarTheme
 import com.kcorena.gpsjoystick.ui.PointActionPanel
@@ -130,16 +135,26 @@ class MainActivity : ComponentActivity() {
     private var device by mutableStateOf(DevicePosition())
     private var requestPermissionOnStop = false
     private var centerOnFix = true
+    private var locating by mutableStateOf(false)
+    private var lookup: Job? = null
+    private var afterPermission: (() -> Unit)? = null
     private val locationPermission = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
     ) {
-        if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) showDevice()
+        val next = afterPermission
+        afterPermission = null
+        if (next != null && locator.permitted()) {
+            lifecycleScope.launch {
+                lifecycle.withResumed { next() }
+            }
+        } else if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) showDevice()
     }
 
     private fun inDeviceMode() = !viewModel.state.value.simulationEnabled &&
         viewModel.deliveryStatus.value == DeliveryStatus.Inactive
 
     private fun returnToDevice() {
+        lookup?.cancel()
         endLanding()
         pendingMapPoint = null
         centerOnFix = true
@@ -167,13 +182,57 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun startSimulation() {
-        locator.clear()
-        device = DevicePosition()
-        requestPermissionOnStop = false
-        centerOnFix = true
-        lastDisplay = null
-        viewModel.setSimulationEnabled(true)
+    private fun usePhonePosition(reset: Boolean, afterStart: () -> Unit = {}) {
+        if (locating || reset != viewModel.state.value.simulationEnabled) return
+        if (reset && viewModel.deliveryStatus.value != DeliveryStatus.Publishing) return
+        if (!locator.permitted()) {
+            afterPermission = { usePhonePosition(reset, afterStart) }
+            locationPermission.launch(arrayOf(android.Manifest.permission.ACCESS_COARSE_LOCATION,
+                android.Manifest.permission.ACCESS_FINE_LOCATION))
+            return
+        }
+        if (!locator.available()) {
+            Toast.makeText(this, "请先开启系统定位", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val previous = viewModel.state.value.point
+        val deadline = SystemClock.elapsedRealtime() + FIX_WINDOW_MS
+        lookup = lifecycleScope.launch {
+            locating = true
+            try {
+                if (reset) viewModel.beginDeviceLookup(deadline)
+                val current = if (reset) null else device.currentPoint(SystemClock.elapsedRealtime())
+                val origin = current ?: DeviceLocator(this@MainActivity).acquire(previous)
+                if (origin == null || SystemClock.elapsedRealtime() >= deadline) {
+                    Toast.makeText(this@MainActivity, "未获取到当前位置，请重试", Toast.LENGTH_SHORT).show()
+                    return@launch
+                }
+                if (reset) {
+                    if (viewModel.deliveryStatus.value != DeliveryStatus.Publishing) return@launch
+                    map?.cancelTransitions()
+                    pendingMapPoint = null
+                    pin(null)
+                    viewModel.controller.setRunning(false)
+                    viewModel.selectPoint(origin)
+                    centerCurrent()
+                } else {
+                    locator.clear()
+                    device = DevicePosition()
+                    requestPermissionOnStop = false
+                    centerOnFix = true
+                    lastDisplay = null
+                    viewModel.startAtDevice(origin)
+                    afterStart()
+                }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                Toast.makeText(this@MainActivity, "当前位置不可用，请重试", Toast.LENGTH_SHORT).show()
+            } finally {
+                if (reset) runCatching { viewModel.endDeviceLookup() }
+                locating = false
+            }
+        }
     }
     private var tracking = false
     private var routeSource: GeoJsonSource? = null
@@ -483,6 +542,9 @@ class MainActivity : ComponentActivity() {
                         deliveryStatus = deliveryStatus,
                         device = device,
                         onDevice = ::returnToDevice,
+                        locating = locating,
+                        onResetOrigin = { usePhonePosition(true) },
+                        onStartAtDevice = { next -> usePhonePosition(false, next) },
                         pendingMapPoint = pendingMapPoint,
                         pinnedPoint = pinnedPoint,
                         onToggleRoute = viewModel::toggleRoute,
@@ -511,7 +573,7 @@ class MainActivity : ComponentActivity() {
                         overlayVisible = overlayVisible,
                         onSpeedChanged = viewModel::setSpeedMetersPerSecond,
                         onSimulationEnabledChanged = { enabled ->
-                            if (enabled) startSimulation() else returnToDevice()
+                            if (enabled) usePhonePosition(false) else returnToDevice()
                         },
                         onSearch = viewModel::searchPlaces,
                         onSuggest = viewModel::suggestPlaces,
@@ -536,11 +598,16 @@ class MainActivity : ComponentActivity() {
                             centerCurrent()
                         },
                         onBeginMultiPoint = { point ->
-                            pin(null)
-                            viewModel.cancelRoute()
-                            multiPointDraft = listOf(state.point, point)
-                            updateRouteOverlay(multiPointDraft)
-                            pendingMapPoint = null
+                            val origin = if (state.simulationEnabled) state.point else device.currentPoint(SystemClock.elapsedRealtime())
+                            if (origin == null) {
+                                Toast.makeText(this@MainActivity, "请先获取当前位置", Toast.LENGTH_SHORT).show()
+                            } else {
+                                pin(null)
+                                viewModel.cancelRoute()
+                                multiPointDraft = listOf(origin, point)
+                                updateRouteOverlay(multiPointDraft)
+                                pendingMapPoint = null
+                            }
                         },
                         onSavePoint = viewModel::savePoint,
                         onMultiStart = {
@@ -705,7 +772,7 @@ class MainActivity : ComponentActivity() {
                 positionHeading()
             }
             readyMap.addOnMapClickListener { coordinate ->
-                if (routePreview != null) return@addOnMapClickListener true
+                if (routePreview != null || locating) return@addOnMapClickListener true
                 val point = GeoPoint(coordinate.latitude, coordinate.longitude)
                 if (multiPointDraft.isNotEmpty()) {
                     multiPointDraft = multiPointDraft + point
@@ -893,6 +960,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onPause() {
+        lookup?.cancel()
         mapView.onPause()
         super.onPause()
     }
@@ -954,6 +1022,9 @@ private fun NorthstarScreen(
     deliveryStatus: DeliveryStatus,
     device: DevicePosition,
     onDevice: () -> Unit,
+    locating: Boolean,
+    onResetOrigin: () -> Unit,
+    onStartAtDevice: (() -> Unit) -> Unit,
     pendingMapPoint: GeoPoint?,
     pinnedPoint: GeoPoint?,
     onToggleRoute: () -> Unit,
@@ -1005,7 +1076,7 @@ private fun NorthstarScreen(
     onToggleOverlay: () -> Unit,
     onDismissRouteAction: () -> Unit,
 ) {
-    val busy = deliveryStatus == DeliveryStatus.Stopping || deliveryStatus is DeliveryStatus.StopFailed
+    val busy = locating || deliveryStatus == DeliveryStatus.Stopping || deliveryStatus is DeliveryStatus.StopFailed
     var pendingStart by remember { mutableStateOf<(() -> Unit)?>(null) }
     fun withSimulation(action: () -> Unit) {
         if (busy) return
@@ -1016,8 +1087,7 @@ private fun NorthstarScreen(
             "启动并继续", {
                 pendingStart = null
                 if (!busy) {
-                    onSimulationEnabledChanged(true)
-                    action()
+                    onStartAtDevice(action)
                 }
             }) {
             Text("这项操作需要虚拟定位，其他应用也可能读取到虚拟位置。")
@@ -1078,6 +1148,7 @@ private fun NorthstarScreen(
                 deliveryStatus = deliveryStatus,
                 device = device,
                 onDevice = onDevice,
+                locating = locating,
                 onSpeedChanged = onSpeedChanged,
                 onSimulationEnabledChanged = onSimulationEnabledChanged,
                 overlayVisible = overlayVisible,
@@ -1098,8 +1169,8 @@ private fun NorthstarScreen(
             MapUtilityButtons(
                 onFocusCurrent = onFocusCurrent,
                 virtual = state.simulationEnabled,
-                busy = busy,
-                onDevice = onDevice,
+                busy = busy || deliveryStatus == DeliveryStatus.Starting || multiPointDraft.isNotEmpty(),
+                onDevice = onResetOrigin,
                 currentPoint = state.point,
                 pinnedPoint = pinnedPoint.takeIf { multiPointDraft.isEmpty() },
                 onFocusPin = onFocusPin,

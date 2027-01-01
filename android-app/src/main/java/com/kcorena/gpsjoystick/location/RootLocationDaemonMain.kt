@@ -23,6 +23,7 @@ object RootLocationDaemonMain {
         val pidFile = File(directory, "pid")
         val repositionFile = File(directory, "reposition")
         val routeFile = File(directory, "route")
+        val fixDeadline = File(directory, "device-fix-until")
         pidFile.writeText(Process.myPid().toString())
         errorFile.writeText("")
 
@@ -55,6 +56,18 @@ object RootLocationDaemonMain {
                         simulationEnabled = control.enabled,
                     )
                 }
+                if (!state.simulationEnabled) break
+                // Let Android obtain a fix without restarting the foreground service
+                // or overlay. The deadline also covers a lost UI process.
+                if (fixDeadline.exists() && waitingForDevice(fixDeadline.readText(), tickStarted)) {
+                    if (providersPrepared) {
+                        RootLocationCommands.stop.forEach(::requireCommandSuccess)
+                        providersPrepared = false
+                    }
+                    state = state.copy(elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos())
+                    Thread.sleep(TickMillis)
+                    continue
+                }
                 val route = DaemonRoute.decode(routeFile.readText())
                 if (route != null && route.generation > appliedRouteGeneration) {
                     appliedRouteGeneration = route.generation
@@ -74,7 +87,6 @@ object RootLocationDaemonMain {
                     )
                 }
 
-                if (!state.simulationEnabled) break
                 if (!providersPrepared) {
                     providersPrepared = true
                     RootLocationCommands.prepare.forEach(::requireCommandSuccess)

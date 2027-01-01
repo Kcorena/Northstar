@@ -27,7 +27,7 @@ class NorthstarApplication : Application() {
     private val preferences by lazy { getSharedPreferences("location_session", MODE_PRIVATE) }
     val sessionMode: SessionMode
         get() = preferences.getString("mode", null)?.let(SessionMode::valueOf)
-            ?: if (daemonStorage.readSnapshot()?.enabled == false) SessionMode.OFF else SessionMode.ON
+            ?: if (daemonStorage.readSnapshot()?.enabled == true) SessionMode.ON else SessionMode.OFF
 
     fun rememberMode(mode: SessionMode) {
         preferences.edit().putString("mode", mode.name).commit()

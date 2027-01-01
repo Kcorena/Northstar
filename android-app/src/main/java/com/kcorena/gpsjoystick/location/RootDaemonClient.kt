@@ -28,6 +28,7 @@ class RootDaemonClient(context: Context) {
 
     fun start(initialState: LocationState) {
         storage.clearError()
+        storage.setFixDeadline(0)
         storage.writeInitialState(DaemonSnapshot.from(initialState))
         updateControls(initialState.copy(simulationEnabled = true))
 

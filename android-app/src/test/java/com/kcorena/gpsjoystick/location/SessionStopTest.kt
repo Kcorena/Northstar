@@ -5,6 +5,23 @@ import org.junit.Test
 import com.kcorena.gpsjoystick.domain.GeoPoint
 
 class SessionStopTest {
+    @Test fun startRequiresAnUnexpiredReading() {
+        val here = GeoPoint(10.0, 20.0)
+        val fix = DevicePosition(here, receivedAt = 100L)
+        assertEquals(here, fix.currentPoint(200))
+        assertNull(fix.currentPoint(99))
+        assertNull(fix.currentPoint(8101))
+        assertNull(DevicePosition().currentPoint(100))
+    }
+
+    @Test fun providerBreakIsBoundedAndFailsClosedOnStaleRequests() {
+        assertTrue(waitingForDevice("20100", 100))
+        assertFalse(waitingForDevice("20100", 20100))
+        assertFalse(waitingForDevice("20100", 99))
+        assertFalse(waitingForDevice("0", 10))
+        assertFalse(waitingForDevice("invalid", 10))
+    }
+
     @Test fun copiedFixMustNotTurnTheLastPinBlue() {
         val pin = GeoPoint(10.0, 20.0)
         assertTrue(repeatsSimulation(pin, pin, 8f))
