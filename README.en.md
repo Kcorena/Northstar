@@ -22,6 +22,8 @@ Local UI simulation using sample data from Sydney, Australia. The map is a stati
 
 ## First run
 
+<img src="docs/northstar.svg" alt="Northstar" width="68" align="right">
+
 Download the signed APK from [Releases](https://github.com/Kcorena/Northstar/releases). On launch, Northstar tries to start a paused session at the last saved position. Use a dedicated test device, as other apps may receive the simulated location.
 
 1. Pick a point on the map or search for an address or `latitude, longitude`. Tap **传送到此处** to set the starting position.
@@ -34,7 +36,7 @@ Download the signed APK from [Releases](https://github.com/Kcorena/Northstar/rel
 
 Tap the diagonal arrows above the dial. Use **−** and **+** to change the size in 10% steps from 80% to 160%. The circular arrow restores 100%. Tap **✓** to return to the toolbar. The size is saved automatically. Drag the six dots to reposition the joystick.
 
-The white arrow shows the current heading. Only the green arc trails behind as you turn. [Compare all seven joystick prototypes](https://kcorena.github.io/Northstar-Motion/) in a browser.
+The white arrow shows the current heading. Only the green arc trails behind as you turn. [Compare eight joystick and slider prototypes](https://kcorena.github.io/Northstar-Motion/) in a browser.
 
 The tick marks sway together when you move the dial, leaving your heading unchanged. The speed slider moves in 0.5 m/s steps. Pull past either end and release to see the track spring back. Speed stays at the limit of 0.5 or 5.0 m/s.
 
