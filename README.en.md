@@ -18,28 +18,25 @@ Download the signed APK from [Releases](https://github.com/Kcorena/Northstar/rel
 4. Tap the status row or swipe down on it to collapse the panel. Tap again or swipe up to bring the speed control back.
 5. Tap **停止虚拟定位** to restore normal location updates. Pausing keeps the simulated position active. Closing the joystick only hides the overlay.
 
-### Routes and joystick
+### Repeating a route
 
-Pressing a round button expands its outline and shrinks the icon. Steering lengthens the green arc and enlarges the arrow while the dial stays still. Dragging the handle sends a small ripple through the dial. The speed thumb grows taller on touch. The dial folds into a confirmation bar when you tap the stop button. It expands again when you confirm or cancel. With system animations off, controls switch instantly.
+Start a route, then tap **循环设置** on the map. Enter a total from 1 to 999 or use the stepper. Each one-way traversal counts as one trip, including the current trip.
 
-The map follows the simulated position while walking. A fading cone and chevron show the heading on a north-up map. Drag the six-dot handle to move the joystick, or tap the arrow to return to the map.
-
-Pause, resume or end a route beside the route summary. In another app, tap the joystick center to pause or resume and the red square above it to request a stop. Tap the white checkmark on the red button to end the route. Tap the cross on the left or wait eight seconds to leave the route running or paused as before. The ring ignores direction changes and provides no haptics throughout a route, including pauses. Ending a route or reaching the destination holds the last position and restores manual steering.
-
-### Pins and favorites
-
-Tap the map to grow a pin from its tip without moving the view. Selecting a search result or saved place pans to a nearby point or zooms out and back in for a distant one. The pin appears as the camera settles. The pin button centers the last selected point. The crosshair returns the view to your simulated position. Both ask for confirmation and only move the camera. To change your simulated position, tap **传送到此处** on the point panel and confirm the coordinates and distance. The curved arrow restores your real position after confirmation.
-
-Tap the star to save a place or route. Open **我的收藏** from the bookmark beside search. Filter by name or sort by name or saved order in either direction. **导入** (import) and **导出** (export) support all four formats below. Select a file, check the detected format and counts, then tap **确认导入** to merge it into your library. Duplicates and history are skipped.
-
-| Format | Contents |
+| Mode | Example route from A through B to C |
 | --- | --- |
-| Northstar backup | All saved places and routes. Compatible plain JSON favorites can also be imported |
-| GPX route | Waypoints and ordered routes |
-| GPX track | Waypoints and one track per route |
-| KML | Points and lines |
+| 单程 · Once | A → B → C. This is the default. |
+| 往返 · Alternate directions | Three trips follow A → B → C, then C → B → A, then A → B → C. |
+| 重走 · Restart | Three trips follow A → B → C three times. Northstar jumps back to A after the first two trips. |
 
-GPX and KML exchange names and coordinates. Elevations and timestamps are omitted. GPX track segments are imported separately. Keep exported files private as they contain plain-text coordinates.
+You can change the plan while moving or paused. The current leg continues from the same position. Steering stays locked until the route ends. To stop from another app, tap the red square above the joystick and confirm with the white checkmark. Tap × or wait eight seconds to cancel.
+
+### Places and saved routes
+
+Tap the map to drop a pin without moving the camera. Choosing a search result or a saved place moves the camera to it. The pin and crosshair buttons recenter the view on the selection and the simulated position respectively. Tap **传送到此处** to change the simulated position.
+
+Tap the star to save a place or route. Each saved route has its own repeat settings. Open the bookmark next to search and expand a row with the arrow. Tap **编辑** to change the name or defaults, or **开始** to confirm moving to the start.
+
+Use **Northstar 备份** to transfer places, routes and repeat settings. GPX routes, GPX tracks and KML carry names and coordinates only. Import previews the counts, skips duplicates and saves GPX track segments separately. Exported coordinates are plain text.
 
 ## Installation and data
 
@@ -54,6 +51,16 @@ Editing and reusing longer routes comes first. These plans may change as we test
 - **Route editing** — Drag waypoints, reorder stops, undo changes, and preview distance and travel time.
 - **Location diagnostics** — Show the last successful location update, root access and service status.
 - **English UI** — Start with the map, joystick and saved routes.
+
+## Source guide
+
+| Path | Contents |
+| --- | --- |
+| [android-app](android-app/src/main/java/com/kcorena/gpsjoystick) | Map, overlay controls, route engine and location service |
+| [Tests](android-app/src/test/java/com/kcorena/gpsjoystick) | Route movement, backups and daemon protocol |
+| [gradle](gradle/wrapper) | Gradle wrapper and distribution settings |
+| [scripts](scripts) | APK signing and release script |
+| [docs](docs/releases) | Release notes by version |
 
 ## Build from source
 
