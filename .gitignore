@@ -19,5 +19,9 @@ work/
 *.northstar_bak
 *.mocpogo_bak
 *.gpx
+*.kml
+*.kmz
+*.apksigner
+*.idsig
 release-out/
 .kotlin/
