@@ -1,5 +1,12 @@
 #requires -Version 7.0
-# Run on the maintainer's Windows machine. Signing credentials stay local.
+<#
+.SYNOPSIS
+Build a signed APK and SHA-256 file under release-out.
+.PARAMETER Publish
+Push main and publish a GitHub release after verifying both uploaded files.
+.PARAMETER Offline
+Use Gradle's dependency cache. Publishing still needs a network connection.
+#>
 [CmdletBinding()]
 param([switch]$Publish, [switch]$Offline)
 
