@@ -35,7 +35,6 @@ class LocationPublishingService : Service() {
     override fun onCreate() {
         super.onCreate()
         app = application as NorthstarApplication
-        app.updatePublishingServiceRunning(true)
         daemon = app.daemonClient
         overlay = JoystickOverlayController(this, app)
         serviceScope.launch(Dispatchers.Main.immediate) {
@@ -76,7 +75,6 @@ class LocationPublishingService : Service() {
             app.updateDeliveryStatus(DeliveryStatus.Inactive)
         }
         serviceScope.cancel()
-        app.updatePublishingServiceRunning(false)
         super.onDestroy()
     }
 

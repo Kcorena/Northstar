@@ -14,7 +14,6 @@ import com.kcorena.gpsjoystick.data.LibraryImportSummary
 import com.kcorena.gpsjoystick.data.DecodedLibraryBackup
 import com.kcorena.gpsjoystick.data.SavedRoute
 import com.kcorena.gpsjoystick.location.LocationPublishingService
-import com.kcorena.gpsjoystick.location.RealLocationReader
 import com.kcorena.gpsjoystick.location.VirtualLocationFingerprint
 import com.kcorena.gpsjoystick.location.DeliveryStatus
 import com.kcorena.gpsjoystick.location.DaemonSnapshot
@@ -25,12 +24,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.asSharedFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
@@ -51,12 +46,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val searchResults = mutableSearchResults.asStateFlow()
     private val mutableSearchMessage = MutableStateFlow<String?>(null)
     val searchMessage = mutableSearchMessage.asStateFlow()
-    private val mutableRestoreStatus = MutableStateFlow<String?>(null)
-    val restoreStatus = mutableRestoreStatus.asStateFlow()
-    private val mutableMapFocusRequests = MutableSharedFlow<GeoPoint>(extraBufferCapacity = 1)
-    val mapFocusRequests = mutableMapFocusRequests.asSharedFlow()
     private var searchJob: Job? = null
-    private var restoreJob: Job? = null
 
     fun setSimulationEnabled(enabled: Boolean) {
         val intent = Intent(app, LocationPublishingService::class.java).apply {
@@ -211,39 +201,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (saved.points.size < 2) return
         selectPoint(saved.points.first())
         startRoute(saved.points.drop(1), saved.plan)
-    }
-
-    fun restoreToRealLocation() {
-        if (restoreJob?.isActive == true) return
-        restoreJob = viewModelScope.launch {
-            val previous = state.value
-            mutableRestoreStatus.value = "正在读取真实位置…"
-            try {
-                cancelRoute()
-                controller.setRunning(false)
-                setSimulationEnabled(false)
-                withTimeout(8_000L) {
-                    deliveryStatus.first { it is DeliveryStatus.Inactive }
-                    while (
-                        app.daemonStorage.pidFile.readText().trim().isNotEmpty() ||
-                        app.publishingServiceRunning.value
-                    ) {
-                        delay(100L)
-                    }
-                }
-                val realPoint = RealLocationReader(app).read()
-                controller.setPoint(realPoint)
-                setSimulationEnabled(true)
-                mutableMapFocusRequests.emit(realPoint)
-                mutableRestoreStatus.value = "已在真实位置恢复虚拟定位"
-            } catch (error: Exception) {
-                controller.setPoint(previous.point)
-                if (!state.value.simulationEnabled) setSimulationEnabled(true)
-                mutableRestoreStatus.value = "还原失败：${error.message ?: "无法读取真实位置"}"
-            }
-            delay(3_000L)
-            mutableRestoreStatus.value = null
-        }
     }
 
     private fun persistInactiveState() {

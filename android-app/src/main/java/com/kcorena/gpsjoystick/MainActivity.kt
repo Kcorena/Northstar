@@ -1,9 +1,7 @@
 package com.kcorena.gpsjoystick
 
-import android.Manifest
 import android.animation.ValueAnimator
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.os.Bundle
 import android.provider.Settings
 import android.view.ViewGroup
@@ -43,7 +41,6 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.net.toUri
 import androidx.core.graphics.toColorInt
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
@@ -245,15 +242,6 @@ class MainActivity : ComponentActivity() {
     ) {
         if (Settings.canDrawOverlays(this)) setOverlayVisible(true)
     }
-    private val locationPermissionLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions(),
-    ) { permissions ->
-        if (permissions.values.any { it }) {
-            viewModel.restoreToRealLocation()
-        } else {
-            Toast.makeText(this, "需要位置权限才能读取当前真实位置", Toast.LENGTH_LONG).show()
-        }
-    }
     private val importBackupLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocument(),
     ) { uri ->
@@ -344,7 +332,6 @@ class MainActivity : ComponentActivity() {
                     val searchMessage by viewModel.searchMessage.collectAsStateWithLifecycle()
                     val savedPoints by viewModel.savedPoints.collectAsStateWithLifecycle()
                     val savedRoutes by viewModel.savedRoutes.collectAsStateWithLifecycle()
-                    val restoreStatus by viewModel.restoreStatus.collectAsStateWithLifecycle()
                     val overlayVisible by (application as NorthstarApplication).overlayVisible
                         .collectAsStateWithLifecycle()
                     NorthstarScreen(
@@ -463,10 +450,8 @@ class MainActivity : ComponentActivity() {
                         onExportBackup = { format ->
                             exportLaunchers.getValue(format).launch("Northstar-${LocalDate.now()}.${format.extension}")
                         },
-                        restoreStatus = restoreStatus,
                         onFocusPin = ::focusPin,
                         onFocusCurrent = { pendingMapPoint = null; centerCurrent() },
-                        onRestoreRealLocation = ::requestRestoreRealLocation,
                         onToggleOverlay = ::toggleOverlay,
                         onDismissRouteAction = { pendingRouteAction = null },
                     )
@@ -502,27 +487,7 @@ class MainActivity : ComponentActivity() {
                 launch {
                     viewModel.activeRoute.collect(::updateRouteOverlay)
                 }
-                launch {
-                    viewModel.mapFocusRequests.collect(::moveMapCamera)
-                }
             }
-        }
-    }
-
-    private fun requestRestoreRealLocation() {
-        val granted = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) ==
-            PackageManager.PERMISSION_GRANTED ||
-            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) ==
-            PackageManager.PERMISSION_GRANTED
-        if (granted) {
-            viewModel.restoreToRealLocation()
-        } else {
-            locationPermissionLauncher.launch(
-                arrayOf(
-                    Manifest.permission.ACCESS_FINE_LOCATION,
-                    Manifest.permission.ACCESS_COARSE_LOCATION,
-                ),
-            )
         }
     }
 
@@ -730,12 +695,6 @@ class MainActivity : ComponentActivity() {
         routeSource?.setGeoJson(FeatureCollection.fromFeatures(features))
     }
 
-    private fun moveMapCamera(point: GeoPoint) {
-        if (routePreview != null) return
-        setTracking(false)
-        jumpTo(LatLng(point.latitude, point.longitude), 15.5)
-    }
-
     override fun onStart() {
         super.onStart()
         mapView.onStart()
@@ -825,7 +784,6 @@ private fun NorthstarScreen(
     savedPoints: List<SavedPoint>,
     savedRoutes: List<SavedRoute>,
     overlayVisible: Boolean,
-    restoreStatus: String?,
     onSpeedChanged: (Double) -> Unit,
     onSimulationEnabledChanged: (Boolean) -> Unit,
     onSearch: (String) -> Unit,
@@ -853,7 +811,6 @@ private fun NorthstarScreen(
     onExportBackup: (ExportFormat) -> Unit,
     onFocusPin: (GeoPoint) -> Unit,
     onFocusCurrent: () -> Unit,
-    onRestoreRealLocation: () -> Unit,
     onToggleOverlay: () -> Unit,
     onDismissRouteAction: () -> Unit,
 ) {
@@ -928,12 +885,10 @@ private fun NorthstarScreen(
                     .padding(16.dp),
             )
             MapUtilityButtons(
-                restoreStatus = restoreStatus,
                 onFocusCurrent = onFocusCurrent,
                 currentPoint = state.point,
                 pinnedPoint = pinnedPoint.takeIf { multiPointDraft.isEmpty() },
                 onFocusPin = onFocusPin,
-                onRestoreRealLocation = onRestoreRealLocation,
                 modifier = if (activeRoute.isNotEmpty()) {
                     Modifier.align(Alignment.TopEnd).padding(top = 86.dp, end = 16.dp)
                 } else Modifier.align(Alignment.CenterEnd).padding(16.dp),

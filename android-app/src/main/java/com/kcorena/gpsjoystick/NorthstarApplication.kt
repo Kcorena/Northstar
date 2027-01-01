@@ -39,8 +39,6 @@ class NorthstarApplication : Application() {
 
     private val mutableDeliveryStatus = MutableStateFlow<DeliveryStatus>(DeliveryStatus.Inactive)
     val deliveryStatus = mutableDeliveryStatus.asStateFlow()
-    private val mutablePublishingServiceRunning = MutableStateFlow(false)
-    val publishingServiceRunning = mutablePublishingServiceRunning.asStateFlow()
     private val mutableOverlayVisible = MutableStateFlow(false)
     val overlayVisible = mutableOverlayVisible.asStateFlow()
     // Keep the system overlay out of foreground dialogs without stopping the service.
@@ -55,10 +53,6 @@ class NorthstarApplication : Application() {
 
     fun updateDeliveryStatus(status: DeliveryStatus) {
         mutableDeliveryStatus.value = status
-    }
-
-    fun updatePublishingServiceRunning(running: Boolean) {
-        mutablePublishingServiceRunning.value = running
     }
 
     fun updateOverlayVisible(visible: Boolean) {

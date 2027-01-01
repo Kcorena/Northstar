@@ -72,9 +72,7 @@ internal fun KeepDialogClear() {
 
 @Composable
 internal fun MapUtilityButtons(
-    restoreStatus: String?,
     onFocusCurrent: () -> Unit,
-    onRestoreRealLocation: () -> Unit,
     modifier: Modifier = Modifier,
     currentPoint: GeoPoint,
     pinnedPoint: GeoPoint?,
@@ -82,7 +80,6 @@ internal fun MapUtilityButtons(
 ) {
     var focusing by rememberSaveable { mutableStateOf(false) }
     var viewingPin by rememberSaveable(pinnedPoint) { mutableStateOf(false) }
-    var restoring by rememberSaveable { mutableStateOf(false) }
     if (viewingPin && pinnedPoint != null) {
         NorthstarDialog(
             R.drawable.ic_pin_target, "查看图钉位置？", { viewingPin = false },
@@ -101,27 +98,11 @@ internal fun MapUtilityButtons(
             Coordinates(currentPoint)
         }
     }
-    if (restoring) {
-        NorthstarDialog(
-            R.drawable.ic_restore, "还原到真实位置？", { restoring = false },
-            "确认还原", { restoring = false; onRestoreRealLocation() },
-        ) { Text("将结束当前路线，\n从真实位置重启虚拟定位。") }
-    }
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        restoreStatus?.let {
-            Surface(Modifier.widthIn(max = 190.dp).padding(end = 8.dp), RoundedCornerShape(16.dp), Mist) {
-                Text(it, Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall,
-                    color = if (it.startsWith("还原失败")) MaterialTheme.colorScheme.error else Muted)
-            }
-        }
-        Surface(shape = CircleShape, color = Mist, shadowElevation = 4.dp) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                ToolIcon(R.drawable.ic_pin_target, "查看图钉位置", { viewingPin = true }, enabled = pinnedPoint != null)
-                HorizontalDivider(Modifier.width(22.dp))
-                ToolIcon(R.drawable.ic_focus, "回到当前虚拟位置", { focusing = true })
-                HorizontalDivider(Modifier.width(22.dp))
-                ToolIcon(R.drawable.ic_restore, "还原到真实位置", { restoring = true }, enabled = restoreStatus == null)
-            }
+    Surface(modifier = modifier, shape = CircleShape, color = Mist, shadowElevation = 4.dp) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            ToolIcon(R.drawable.ic_pin_target, "查看图钉位置", { viewingPin = true }, enabled = pinnedPoint != null)
+            HorizontalDivider(Modifier.width(22.dp))
+            ToolIcon(R.drawable.ic_focus, "回到当前虚拟位置", { focusing = true })
         }
     }
 }
