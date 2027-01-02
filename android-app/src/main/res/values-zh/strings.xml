@@ -6,10 +6,10 @@
     <string name="mode_pending">免 Root · 待设置</string>
     <string name="mode_android_hint">使用系统模拟定位。部分应用可能忽略模拟位置。</string>
     <string name="mode_root">Root 模式</string>
-    <string name="mode_root_hint">授权后由独立服务定位，无需配置开发者选项。</string>
+    <string name="mode_root_hint">独立定位服务，需授予 Root 权限。</string>
     <string name="mode_locked">请先停止虚拟定位，再切换模式。</string>
     <string name="mock_permission">在开发者选项的「选择模拟位置信息应用」里选中 Northstar。</string>
-    <string name="developer_manual">找不到开发者选项？在「关于手机」里连点 7 次版本号。</string>
+    <string name="developer_manual">在「关于手机」中连点 7 次版本号即可开启。</string>
     <string name="open_developer">打开开发者选项</string>
     <string name="mock_ready">已授权 Northstar 模拟位置。</string>
     <string name="mock_failed">系统模拟定位失败，请检查设置中的「定位模式」。</string>
