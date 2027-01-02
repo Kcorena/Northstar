@@ -148,7 +148,11 @@ class RootDaemonClient(context: Context) {
     }
 
     private fun openRootSession(): RootShellSession {
-        val session = RootShellSession.open()
+        val session = try {
+            RootShellSession.open()
+        } catch (_: java.io.IOException) {
+            throw RootCommandException(R.string.root_unavailable)
+        }
         val identity = try {
             session.execute("id -u")
         } catch (failure: Exception) {

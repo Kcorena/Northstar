@@ -35,12 +35,23 @@ class NorthstarApplication : Application() {
     private val preferences by lazy { getSharedPreferences("location_session", MODE_PRIVATE) }
     private val selectedMode by lazy {
         val stored = preferences.getString("backend", null)
-        val mode = initialLocationMode(stored, preferences.contains("mode") || daemonStorage.readSnapshot() != null)
-        if (stored == null) preferences.edit().putString("backend", mode.name).apply()
+        // A stale OFF flag alone is not evidence that a user ran the old root service.
+        val legacyRoot = stored == null && (sessionMode != SessionMode.OFF || daemonStorage.readSnapshot() != null)
+        val mode = initialLocationMode(stored, legacyRoot)
+        if (stored == null) preferences.edit()
+            .putString("backend", mode.name)
+            .putBoolean("setup_pending", !legacyRoot)
+            .apply()
         MutableStateFlow(mode)
     }
     internal val locationMode by lazy { selectedMode.asStateFlow() }
     internal val usesAndroid get() = locationMode.value == LocationMode.ANDROID
+    internal val needsModeSetup get() = preferences.getBoolean("setup_pending", false) && sessionMode == SessionMode.OFF
+
+    internal fun finishModeSetup() {
+        preferences.edit().putBoolean("setup_pending", false).apply()
+    }
+
     @Volatile internal var requestedFix = 0L
     @Volatile internal var releasedFix = 0L
     internal val mockProviders by lazy {

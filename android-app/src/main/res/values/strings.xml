@@ -2,9 +2,17 @@
 <resources>
     <string name="settings">Settings</string>
     <string name="location_mode">Location mode</string>
+    <string name="mode_later">Set up later</string>
+    <string name="recommend_android">No root · Recommended</string>
+    <string name="recommend_root">Root · Recommended</string>
+    <string name="root_visible">Root tool detected. Northstar only requests access when you start a session.</string>
+    <string name="root_unseen">No root tool detected.</string>
+    <string name="root_running">The root location service is running.</string>
+    <string name="root_failed_hint">Root service failed. You can switch to Android mock locations.</string>
+    <string name="root_unavailable">Root service unavailable. Choose No root in Settings → Location mode.</string>
     <string name="mode_android">Android · No root</string>
     <string name="mode_pending">No root · Setup needed</string>
-    <string name="mode_android_hint">Uses Android mock locations. Some apps ignore them.</string>
+    <string name="mode_android_hint">Uses Android’s built-in mock locations.</string>
     <string name="mode_root">Root</string>
     <string name="mode_root_hint">Runs a separate service with root access.</string>
     <string name="mode_locked">Stop mock location before switching modes.</string>
@@ -232,12 +240,12 @@
     <string name="tracks_detail">One track per route</string>
     <string name="kml_detail">Places and paths</string>
     <string name="root_ended">Root session ended</string>
-    <string name="root_timeout">Root request timed out. Allow Northstar in Magisk and retry.</string>
+    <string name="root_timeout">Root request timed out. Allow Northstar in your root manager and retry.</string>
     <string name="root_exit">Root shell exited unexpectedly</string>
     <string name="daemon_timeout">Root service took too long to start.</string>
     <string name="daemon_running">Location service is still running. Please retry.</string>
-    <string name="root_denied">Magisk denied root access. Allow Northstar and retry.</string>
-    <string name="grant_root">Grant Northstar root access in Magisk.</string>
+    <string name="root_denied">Root access denied. You can choose No root in Settings → Location mode.</string>
+    <string name="grant_root">Grant Northstar access in your root manager.</string>
     <string name="command_failed">Root service command failed</string>
     <string name="check_providers">Couldn’t verify location providers.</string>
     <string name="mock_provider">Android is still using a mock location provider.</string>

@@ -6,7 +6,7 @@
 
 **Northstar** is a mock location app for Android. Pick a spot on the map to set your phone’s location. Start moving, turn the floating joystick to choose a heading, then lift your thumb. Northstar keeps going until you pause or turn again. You can also draw a route and follow it while using another app.
 
-**Android 9 or later · ARM64 · Root optional.** Version 0.4.0 adds support for Android’s built-in mock location setting.
+**Android 9 or later · ARM64 · Root optional.** On first launch, Northstar suggests a location mode based on your phone’s current setup.
 
 <table>
   <tr>
@@ -37,10 +37,10 @@ Select any GIF to view it on its own. These locally rendered demos use the 0.3.1
 
 ## Getting started
 
-Install the APK from [Releases](https://github.com/Kcorena/Northstar/releases/latest). Open **Settings → Location mode** from the gear on the map.
+Install the APK from [Releases](https://github.com/Kcorena/Northstar/releases/latest). Choose a mode on first launch or tap **Set up later** to browse the map. Open **Settings → Location mode** from the gear on the map to check again.
 
 - **Android · No root** is the default for new installs. Open [Developer options](https://developer.android.com/studio/debug/dev-options), tap **Select mock location app** and choose **Northstar**. If the menu is hidden, tap **Build number** seven times under **About phone**. Return to Northstar to check the selection. Some apps ignore mock locations.
-- **Root** keeps the separate location service. Grant root access when prompted. Existing installations that have used the root service keep this mode.
+- **Root** runs a separate location service on rooted phones. Northstar suggests this mode if it finds an executable `su` and Android mock access is still off. The check never runs `su` or requests access. Select Root and start a session to request access.
 
 Stop the current session before switching modes. Changing the mode or returning from Settings won’t start a session. On the map, tap **Start session** and grant foreground location access. Each new session starts paused at the phone’s current position. Once you stop a session, reopening Northstar won’t restart it. Allow it to display over other apps to use the floating joystick.
 

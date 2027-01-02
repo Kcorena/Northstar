@@ -28,8 +28,14 @@ import com.kcorena.gpsjoystick.R
 import com.kcorena.gpsjoystick.SessionMode
 import com.kcorena.gpsjoystick.location.DeliveryStatus
 import com.kcorena.gpsjoystick.location.LocationMode
+import com.kcorena.gpsjoystick.location.RootStatus
+import com.kcorena.gpsjoystick.location.recommendMode
+import com.kcorena.gpsjoystick.location.rootToolVisible
 import com.kcorena.gpsjoystick.location.canMockLocation
 import com.kcorena.gpsjoystick.tr
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 internal fun mockAccess(): Boolean {
@@ -51,6 +57,20 @@ internal fun LocationModeDialog(dismiss: () -> Unit) {
     val locked = (status != DeliveryStatus.Inactive && status !is DeliveryStatus.Error) ||
         app.sessionMode != SessionMode.OFF
     val allowed = mockAccess()
+    val scope = rememberCoroutineScope()
+    var detected by remember { mutableStateOf(RootStatus.CHECKING) }
+    LifecycleResumeEffect(context) {
+        val job = scope.launch {
+            val visible = withContext(Dispatchers.IO) { rootToolVisible() }
+            detected = if (visible) RootStatus.VISIBLE else RootStatus.NOT_SEEN
+        }
+        onPauseOrDispose { job.cancel() }
+    }
+    val root = when {
+        mode == LocationMode.ROOT && status == DeliveryStatus.Publishing -> RootStatus.RUNNING
+        mode == LocationMode.ROOT && status is DeliveryStatus.Error -> RootStatus.FAILED
+        else -> detected
+    }
     fun openOptions() {
         try {
             context.startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
@@ -60,17 +80,20 @@ internal fun LocationModeDialog(dismiss: () -> Unit) {
             Toast.makeText(context, tr(R.string.developer_manual), Toast.LENGTH_LONG).show()
         }
     }
-    LocationModeContent(mode, allowed, locked, app::chooseMode, ::openOptions, dismiss)
+    LocationModeContent(mode, allowed, locked, app::chooseMode, ::openOptions, dismiss, root)
 }
 
 @Composable
 internal fun LocationModeContent(
     mode: LocationMode, allowed: Boolean, locked: Boolean,
     choose: (LocationMode) -> Unit, openOptions: () -> Unit, dismiss: () -> Unit,
+    root: RootStatus,
 ) {
+    val recommended = if (locked) null else recommendMode(allowed, root)
+    val needsSetup = mode == LocationMode.ANDROID && !allowed
     NorthstarDialog(R.drawable.ic_focus, tr(R.string.location_mode), dismiss,
-        action = if (mode == LocationMode.ANDROID && !allowed) tr(R.string.open_developer) else null,
-        confirm = openOptions, cancel = tr(R.string.done)) {
+        action = if (needsSetup) tr(R.string.open_developer) else null,
+        confirm = openOptions, cancel = tr(if (needsSetup) R.string.mode_later else R.string.done)) {
         LocationMode.entries.forEach { option ->
             val active = mode == option
             val android = option == LocationMode.ANDROID
@@ -83,9 +106,23 @@ internal fun LocationModeContent(
             ) {
                 Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text(tr(if (android) R.string.mode_android else R.string.mode_root),
+                        val label = when {
+                            recommended == option && android -> R.string.recommend_android
+                            recommended == option -> R.string.recommend_root
+                            android -> R.string.mode_android
+                            else -> R.string.mode_root
+                        }
+                        val hint = when {
+                            android -> if (allowed) R.string.mock_ready else R.string.mode_android_hint
+                            root == RootStatus.VISIBLE -> R.string.root_visible
+                            root == RootStatus.NOT_SEEN -> R.string.root_unseen
+                            root == RootStatus.RUNNING -> R.string.root_running
+                            root == RootStatus.FAILED -> R.string.root_failed_hint
+                            else -> R.string.mode_root_hint
+                        }
+                        Text(tr(label),
                             color = if (active) Pine else Ink, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                        Text(tr(if (android) R.string.mode_android_hint else R.string.mode_root_hint),
+                        Text(tr(hint),
                             fontSize = 13.sp, lineHeight = 18.sp, color = Muted)
                     }
                     if (active) Icon(painterResource(R.drawable.ic_confirm), null,
@@ -94,12 +131,9 @@ internal fun LocationModeContent(
             }
         }
         if (locked) Text(tr(R.string.mode_locked), color = Ink)
-        if (mode == LocationMode.ANDROID) {
-            if (allowed) Text(tr(R.string.mock_ready), color = Pine)
-            else {
-                Text(tr(R.string.mock_permission), color = Ink)
-                Text(tr(R.string.developer_manual), fontSize = 13.sp, lineHeight = 19.sp)
-            }
+        if (needsSetup) {
+            Text(tr(R.string.mock_permission), color = Ink)
+            Text(tr(R.string.developer_manual), fontSize = 13.sp, lineHeight = 19.sp)
         }
     }
 }

@@ -531,6 +531,8 @@ class MainActivity : ComponentActivity() {
         marker = GrowingPin(this)
         savedInstanceState?.getDoubleArray("pin")?.let { pinnedPoint = GeoPoint(it[0], it[1]) }
         viewModel.beginVirtualSession()
+        showLocationMode = savedInstanceState?.getBoolean("show_location_mode")
+            ?: (application as NorthstarApplication).needsModeSetup
         mapView = MapView(this).also { it.onCreate(savedInstanceState) }
         heading = HeadingView(this)
         val side = (140 * resources.displayMetrics.density).toInt()
@@ -545,7 +547,10 @@ class MainActivity : ComponentActivity() {
         val composeView = ComposeView(this).apply {
             setContent {
                 NorthstarTheme {
-                    if (showLocationMode) LocationModeDialog { showLocationMode = false }
+                    if (showLocationMode) LocationModeDialog {
+                        (application as NorthstarApplication).finishModeSetup()
+                        showLocationMode = false
+                    }
                     val state by viewModel.state.collectAsStateWithLifecycle()
                     val deliveryStatus by viewModel.deliveryStatus.collectAsStateWithLifecycle()
                     val activeRoute by viewModel.activeRoute.collectAsStateWithLifecycle()
@@ -1014,6 +1019,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
+        outState.putBoolean("show_location_mode", showLocationMode)
         pinnedPoint?.let { outState.putDoubleArray("pin", doubleArrayOf(it.latitude, it.longitude)) }
         mapView.onSaveInstanceState(outState)
     }
