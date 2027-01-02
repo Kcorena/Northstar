@@ -8,6 +8,7 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
 import android.os.IBinder
+import android.os.SystemClock
 import com.kcorena.gpsjoystick.MainActivity
 import com.kcorena.gpsjoystick.NorthstarApplication
 import com.kcorena.gpsjoystick.R
@@ -30,7 +31,8 @@ import kotlinx.coroutines.withContext
 class LocationPublishingService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private lateinit var app: NorthstarApplication
-    private lateinit var daemon: RootDaemonClient
+    private val daemon by lazy { app.daemonClient }
+    private var androidMode = false
     private var synchronizationJob: Job? = null
     @Volatile private var explicitStop = false
     private var retainErrorOnDestroy = false
@@ -39,7 +41,7 @@ class LocationPublishingService : Service() {
     override fun onCreate() {
         super.onCreate()
         app = application as NorthstarApplication
-        daemon = app.daemonClient
+        androidMode = app.usesAndroid
         overlay = JoystickOverlayController(this, app)
         serviceScope.launch(Dispatchers.Main.immediate) {
             app.controller.state.collect { state ->
@@ -78,22 +80,87 @@ class LocationPublishingService : Service() {
         }
         if (synchronizationJob?.isActive != true && !explicitStop) {
             app.controller.setSimulationEnabled(true)
-            startSynchronization()
+            if (androidMode) startAndroidPublishing() else startSynchronization()
         }
-        return START_STICKY
+        return if (androidMode) START_NOT_STICKY else START_STICKY
     }
 
     override fun onDestroy() {
         overlay.hide()
-        if (!explicitStop) daemon.disconnect()
-        if (!retainErrorOnDestroy && !explicitStop) {
-            app.updateDeliveryStatus(DeliveryStatus.Inactive)
-        }
         serviceScope.cancel()
+        if (!androidMode && !explicitStop) daemon.disconnect()
+        if (!retainErrorOnDestroy && !explicitStop) {
+            if (androidMode) {
+                app.cancelRoute()
+                app.controller.setSimulationEnabled(false)
+                app.controller.setExternalAuthority(false)
+                app.updateDeliveryStatus(stopAndroidPublishing())
+            } else app.updateDeliveryStatus(DeliveryStatus.Inactive)
+        }
         super.onDestroy()
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
+
+    private fun startAndroidPublishing() {
+        app.updateDeliveryStatus(DeliveryStatus.Starting)
+        app.controller.setExternalAuthority(true)
+        synchronizationJob = serviceScope.launch(Dispatchers.Main.immediate) {
+            try {
+                while (isActive && !explicitStop && app.sessionMode == SessionMode.ON) {
+                    val start = SystemClock.elapsedRealtime()
+                    val deadline = app.requestedFix
+                    if (deadline > start && deadline - start <= FIX_WINDOW_MS) {
+                        if (deadline != app.releasedFix) {
+                            withContext(Dispatchers.IO) { app.mockProviders.release() }
+                            app.releasedFix = deadline
+                        }
+                    } else {
+                        val sample = app.advanceAndroidLocation()
+                        withContext(Dispatchers.IO) {
+                            synchronized(app.mockProviders) {
+                                if (isActive && !explicitStop) app.mockProviders.publish(sample)
+                            }
+                        }
+                        if (!explicitStop && app.sessionMode == SessionMode.ON) {
+                            app.updateDeliveryStatus(DeliveryStatus.Publishing)
+                        }
+                    }
+                    delay((200L - (SystemClock.elapsedRealtime() - start)).coerceAtLeast(1L))
+                }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (error: Exception) {
+                if (explicitStop) return@launch
+                retainErrorOnDestroy = true
+                app.updateDeliveryStatus(DeliveryStatus.Stopping)
+                overlay.hide()
+                app.cancelRoute()
+                app.controller.setSimulationEnabled(false)
+                app.controller.setExternalAuthority(false)
+                val cleanup = withContext(Dispatchers.IO) { stopAndroidPublishing() }
+                if (explicitStop) return@launch
+                val reason = if (error is SecurityException) R.string.mock_permission else R.string.mock_failed
+                app.updateDeliveryStatus(if (cleanup is DeliveryStatus.StopFailed) cleanup else DeliveryStatus.Error(reason))
+                stopSelf()
+            }
+        }
+    }
+
+    private fun stopAndroidPublishing(): DeliveryStatus {
+        app.requestedFix = 0
+        app.releasedFix = 0
+        return try {
+            app.mockProviders.release()
+            val state = app.controller.state.value.withSimulationEnabled(false)
+            app.daemonStorage.writeSnapshot(DaemonSnapshot.from(state))
+            app.rememberMode(SessionMode.OFF)
+            DeliveryStatus.Inactive
+        } catch (error: Exception) {
+            app.rememberMode(SessionMode.FAILED)
+            DeliveryStatus.StopFailed(if (error is SecurityException) R.string.mock_retry else R.string.stop_failed)
+        }
+    }
 
     private fun startSynchronization() {
         app.updateDeliveryStatus(DeliveryStatus.Starting)
@@ -152,6 +219,7 @@ class LocationPublishingService : Service() {
                 app.controller.setExternalAuthority(false)
                 try {
                     daemon.recordFailedStart(app.controller.state.value)
+                    if (daemon.storage.pidFile.readText().isBlank()) app.rememberMode(SessionMode.OFF)
                 } catch (_: Exception) {
                     // Preserve the original startup or synchronization error.
                 }
@@ -172,7 +240,7 @@ class LocationPublishingService : Service() {
         app.controller.setSimulationEnabled(false)
         serviceScope.launch {
             synchronizationJob?.join()
-            val result = try {
+            val result = if (androidMode) stopAndroidPublishing() else try {
                 daemon.stop()
                 app.rememberMode(SessionMode.OFF)
                 DeliveryStatus.Inactive

@@ -1,6 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="settings">设置</string>
+    <string name="location_mode">定位模式</string>
+    <string name="mode_android">免 Root 模式</string>
+    <string name="mode_pending">免 Root · 待设置</string>
+    <string name="mode_android_hint">使用系统模拟定位。部分应用可能忽略模拟位置。</string>
+    <string name="mode_root">Root 模式</string>
+    <string name="mode_root_hint">授权后由独立服务定位，无需配置开发者选项。</string>
+    <string name="mode_locked">请先停止虚拟定位，再切换模式。</string>
+    <string name="mock_permission">在开发者选项的「选择模拟位置信息应用」里选中 Northstar。</string>
+    <string name="developer_manual">找不到开发者选项？在「关于手机」里连点 7 次版本号。</string>
+    <string name="open_developer">打开开发者选项</string>
+    <string name="mock_ready">已授权 Northstar 模拟位置。</string>
+    <string name="mock_failed">系统模拟定位失败，请检查设置中的「定位模式」。</string>
+    <string name="mock_retry">请在开发者选项里重新选中 Northstar，再点「重试停止」。</string>
     <string name="permissions">权限</string>
     <string name="overlay_access">悬浮窗权限</string>
     <string name="overlay_on">允许显示悬浮摇杆</string>
@@ -192,7 +205,7 @@
     <string name="channel">虚拟定位运行状态</string>
     <string name="notification_title">Northstar root 守护进程正在运行</string>
     <string name="notification_body">关闭 App 后仍会保持当前行走或暂停状态</string>
-    <string name="root_required">定位尚未就绪，请检查 Root 授权</string>
+    <string name="location_not_ready">定位尚未就绪，请稍候</string>
     <string name="cancel_end">取消结束路线</string>
     <string name="confirm_end">确认结束路线</string>
     <string name="resize">调整摇杆大小</string>

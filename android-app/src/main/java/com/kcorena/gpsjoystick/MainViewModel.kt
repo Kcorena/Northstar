@@ -60,6 +60,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
         if (enabled) {
+            if (app.usesAndroid) controller.setExternalAuthority(true)
             controller.setSimulationEnabled(true)
             app.updateDeliveryStatus(DeliveryStatus.Starting)
             app.startForegroundService(intent)
@@ -99,24 +100,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     suspend fun beginDeviceLookup(deadline: Long): Boolean {
         controller.setRunning(false)
         cancelRoute()
-        app.daemonStorage.setFixDeadline(deadline)
+        if (app.usesAndroid) app.requestedFix = deadline else app.daemonStorage.setFixDeadline(deadline)
         return withContext(Dispatchers.IO) {
             repeat(50) {
                 if (deliveryStatus.value != DeliveryStatus.Publishing) return@withContext false
-                if (app.daemonStorage.releasedFor(deadline)) return@withContext true
+                val released = if (app.usesAndroid) app.releasedFix == deadline else app.daemonStorage.releasedFor(deadline)
+                if (released) return@withContext true
                 delay(80)
             }
             false
         }
     }
 
-    fun endDeviceLookup() = app.daemonStorage.setFixDeadline(0)
+    fun endDeviceLookup() {
+        if (app.usesAndroid) app.requestedFix = 0 else app.daemonStorage.setFixDeadline(0)
+    }
 
     fun selectPoint(point: GeoPoint): Boolean {
         cancelRoute()
         controller.setPoint(point)
         if (state.value.simulationEnabled) {
-            app.daemonClient.reposition(state.value)
+            if (!app.usesAndroid) app.daemonClient.reposition(state.value)
         } else {
             persistInactiveState()
         }

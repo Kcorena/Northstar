@@ -11,8 +11,8 @@ android {
         applicationId = "com.kcorena.gpsjoystick"
         minSdk = 28
         targetSdk = 37
-        versionCode = 25
-        versionName = "0.3.18"
+        versionCode = 26
+        versionName = "0.4.0"
 
         ndk {
             abiFilters += "arm64-v8a"

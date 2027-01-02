@@ -28,6 +28,9 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.kcorena.gpsjoystick.AppLanguage
 import com.kcorena.gpsjoystick.Language
+import com.kcorena.gpsjoystick.NorthstarApplication
+import com.kcorena.gpsjoystick.location.LocationMode
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kcorena.gpsjoystick.R
 import com.kcorena.gpsjoystick.tr
 
@@ -41,6 +44,10 @@ internal fun SettingsPage(close: () -> Unit) {
     val version = remember(context) {
         context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
     }
+    val app = context.applicationContext as NorthstarApplication
+    val mode by app.locationMode.collectAsStateWithLifecycle()
+    val allowed = mockAccess()
+    var modeOpen by rememberSaveable { mutableStateOf(false) }
     var languageOpen by rememberSaveable { mutableStateOf(false) }
     var overlayAllowed by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
     LifecycleResumeEffect(context) {
@@ -69,6 +76,13 @@ internal fun SettingsPage(close: () -> Unit) {
                 }
                 Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 22.dp)) {
                     SettingsGroup {
+                        val modeLabel = when {
+                            mode == LocationMode.ROOT -> R.string.mode_root
+                            allowed -> R.string.mode_android
+                            else -> R.string.mode_pending
+                        }
+                        SettingsRow(R.drawable.ic_focus, tr(R.string.location_mode), tr(modeLabel)) { modeOpen = true }
+                        SettingsDivider()
                         val value = when (AppLanguage.choice) {
                             Language.SYSTEM -> tr(R.string.follow_system)
                             Language.CHINESE -> "简体中文"
@@ -98,6 +112,7 @@ internal fun SettingsPage(close: () -> Unit) {
                 }
             }
         }
+        if (modeOpen) LocationModeDialog { modeOpen = false }
         if (languageOpen) LanguageDialog { languageOpen = false }
     }
 }

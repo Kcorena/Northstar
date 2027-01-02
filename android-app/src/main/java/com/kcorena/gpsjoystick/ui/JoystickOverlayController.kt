@@ -65,7 +65,7 @@ class JoystickOverlayController(
                     app.controller.toggleRunning()
                     running = app.controller.state.value.running
                 } else {
-                    android.widget.Toast.makeText(context, tr(R.string.root_required), android.widget.Toast.LENGTH_SHORT).show()
+                    android.widget.Toast.makeText(context, tr(R.string.location_not_ready), android.widget.Toast.LENGTH_SHORT).show()
                 }
             }
         }

@@ -1,6 +1,14 @@
 package com.kcorena.gpsjoystick
 
 import android.app.Application
+import android.os.SystemClock
+import com.kcorena.gpsjoystick.domain.MovementEngine
+import com.kcorena.gpsjoystick.domain.RouteWalk
+import com.kcorena.gpsjoystick.location.LocationMode
+import com.kcorena.gpsjoystick.location.initialLocationMode
+import com.kcorena.gpsjoystick.location.MockProviders
+import com.kcorena.gpsjoystick.location.AndroidProviderApi
+import com.kcorena.gpsjoystick.location.toLocationSample
 import com.kcorena.gpsjoystick.domain.WalkStatus
 import com.kcorena.gpsjoystick.domain.LocationController
 import com.kcorena.gpsjoystick.domain.GeoPoint
@@ -25,6 +33,30 @@ class NorthstarApplication : Application() {
     private var sessionInitialized = false
 
     private val preferences by lazy { getSharedPreferences("location_session", MODE_PRIVATE) }
+    private val selectedMode by lazy {
+        val stored = preferences.getString("backend", null)
+        val mode = initialLocationMode(stored, preferences.contains("mode") || daemonStorage.readSnapshot() != null)
+        if (stored == null) preferences.edit().putString("backend", mode.name).apply()
+        MutableStateFlow(mode)
+    }
+    internal val locationMode by lazy { selectedMode.asStateFlow() }
+    internal val usesAndroid get() = locationMode.value == LocationMode.ANDROID
+    @Volatile internal var requestedFix = 0L
+    @Volatile internal var releasedFix = 0L
+    internal val mockProviders by lazy {
+        MockProviders(AndroidProviderApi(this), preferences.getStringSet("providers", null).orEmpty()) { names ->
+            check(preferences.edit().putStringSet("providers", names).commit())
+        }
+    }
+
+    internal fun chooseMode(mode: LocationMode) {
+        if (controller.state.value.simulationEnabled || sessionMode != SessionMode.OFF) return
+        if (deliveryStatus.value != DeliveryStatus.Inactive && deliveryStatus.value !is DeliveryStatus.Error) return
+        if (!preferences.edit().putString("backend", mode.name).commit()) return
+        selectedMode.value = mode
+        updateDeliveryStatus(DeliveryStatus.Inactive)
+    }
+
     val sessionMode: SessionMode
         get() = preferences.getString("mode", null)?.let(SessionMode::valueOf)
             ?: if (daemonStorage.readSnapshot()?.enabled == true) SessionMode.ON else SessionMode.OFF
@@ -62,6 +94,9 @@ class NorthstarApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         AppLanguage.refresh(this)
+        // A local session cannot outlive the app process. Clean up without
+        // republishing an old location on the next launch.
+        if (usesAndroid && sessionMode == SessionMode.ON) rememberMode(SessionMode.STOPPING)
         MapLibre.getInstance(this)
     }
 
@@ -79,6 +114,22 @@ class NorthstarApplication : Application() {
     }
 
     private var routeId: Long? = null
+    private var localWalk: RouteWalk? = null
+
+    // Advance on the main thread alongside input so a delayed tick cannot undo a teleport.
+    internal fun advanceAndroidLocation(): com.kcorena.gpsjoystick.location.LocationSample {
+        val state = controller.state.value
+        val elapsed = SystemClock.elapsedRealtimeNanos()
+        val wall = System.currentTimeMillis()
+        val walk = localWalk
+        val next = walk?.tick(state, walkPlan.value, elapsed, wall)
+            ?: MovementEngine.advance(state, elapsed, wall)
+        controller.applyAuthoritativeState(next, includeControls = true)
+        if (walk != null) {
+            if (walk.finished) cancelRoute() else mutableStatus.value = walk.status
+        }
+        return next.toLocationSample()
+    }
 
     private val mutablePlan = MutableStateFlow(WalkPlan())
     val walkPlan = mutablePlan.asStateFlow()
@@ -90,14 +141,15 @@ class NorthstarApplication : Application() {
     }
 
     fun changePlan(plan: WalkPlan) {
-        val id = routeId ?: return
-        daemonClient.updatePlan(id, activeRoute.value, plan)
+        if (activeRoute.value.isEmpty()) return
+        routeId?.let { daemonClient.updatePlan(it, activeRoute.value, plan) }
         mutablePlan.value = plan
     }
 
     fun startRoute(waypoints: List<GeoPoint>, plan: WalkPlan) {
         val points = listOf(controller.state.value.point) + waypoints
-        routeId = daemonClient.startRoute(points, plan)
+        if (usesAndroid) localWalk = RouteWalk(points.first(), waypoints)
+        else routeId = daemonClient.startRoute(points, plan)
         mutablePlan.value = plan
         mutableStatus.value = WalkStatus()
         mutableActiveRoute.value = points
@@ -109,12 +161,13 @@ class NorthstarApplication : Application() {
     }
 
     fun cancelRoute() {
-        if (routeId != null) controller.setRunning(false)
+        if (activeRoute.value.isNotEmpty()) controller.setRunning(false)
+        localWalk = null
         routeId = null
         mutablePlan.value = WalkPlan()
         mutableStatus.value = WalkStatus()
         mutableActiveRoute.value = emptyList()
-        daemonClient.cancelRoute()
+        if (!usesAndroid) daemonClient.cancelRoute()
     }
 
     @Synchronized

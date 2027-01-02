@@ -56,6 +56,8 @@ import com.kcorena.gpsjoystick.data.ExportFormat
 import com.kcorena.gpsjoystick.data.SavedPoint
 import com.kcorena.gpsjoystick.data.SavedRoute
 import com.kcorena.gpsjoystick.location.DeliveryStatus
+import com.kcorena.gpsjoystick.location.canMockLocation
+import com.kcorena.gpsjoystick.ui.LocationModeDialog
 import com.kcorena.gpsjoystick.location.DeviceLocator
 import com.kcorena.gpsjoystick.location.DevicePosition
 import com.kcorena.gpsjoystick.location.FIX_WINDOW_MS
@@ -136,6 +138,7 @@ class MainActivity : ComponentActivity() {
     private var centerOnFix = true
     private var animateDeviceReturn = false
     private var refineDeviceCenter = false
+    private var showLocationMode by mutableStateOf(false)
     private var locating by mutableStateOf(false)
     private var lookup: Job? = null
     private var afterPermission: (() -> Unit)? = null
@@ -189,6 +192,10 @@ class MainActivity : ComponentActivity() {
     private fun usePhonePosition(reset: Boolean, afterStart: () -> Unit = {}) {
         if (locating || reset != viewModel.state.value.simulationEnabled) return
         if (reset && viewModel.deliveryStatus.value != DeliveryStatus.Publishing) return
+        if (!reset && (application as NorthstarApplication).usesAndroid && !canMockLocation()) {
+            showLocationMode = true
+            return
+        }
         if (!locator.permitted()) {
             afterPermission = { usePhonePosition(reset, afterStart) }
             locationPermission.launch(arrayOf(android.Manifest.permission.ACCESS_COARSE_LOCATION,
@@ -538,6 +545,7 @@ class MainActivity : ComponentActivity() {
         val composeView = ComposeView(this).apply {
             setContent {
                 NorthstarTheme {
+                    if (showLocationMode) LocationModeDialog { showLocationMode = false }
                     val state by viewModel.state.collectAsStateWithLifecycle()
                     val deliveryStatus by viewModel.deliveryStatus.collectAsStateWithLifecycle()
                     val activeRoute by viewModel.activeRoute.collectAsStateWithLifecycle()

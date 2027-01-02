@@ -1,6 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="settings">Settings</string>
+    <string name="location_mode">Location mode</string>
+    <string name="mode_android">Android · No root</string>
+    <string name="mode_pending">No root · Setup needed</string>
+    <string name="mode_android_hint">Uses Android mock locations. Some apps ignore them.</string>
+    <string name="mode_root">Root</string>
+    <string name="mode_root_hint">Runs a separate service with root access.</string>
+    <string name="mode_locked">Stop mock location before switching modes.</string>
+    <string name="mock_permission">In Developer options, choose Northstar under “Select mock location app”.</string>
+    <string name="developer_manual">To unlock Developer options, tap Build number seven times in About phone.</string>
+    <string name="open_developer">Developer options</string>
+    <string name="mock_ready">Northstar can now mock locations.</string>
+    <string name="mock_failed">Android couldn’t start mock location. Check Location mode in Settings.</string>
+    <string name="mock_retry">Select Northstar again in Developer options, then tap Retry stop.</string>
     <string name="permissions">Permissions</string>
     <string name="overlay_access">Display over other apps</string>
     <string name="overlay_on">Joystick overlay allowed</string>
@@ -196,7 +209,7 @@
     <string name="channel">Mock location status</string>
     <string name="notification_title">Northstar mock location is on</string>
     <string name="notification_body">Movement or pause continues when you close the app.</string>
-    <string name="root_required">Location not ready. Check root access.</string>
+    <string name="location_not_ready">Location is not ready yet.</string>
     <string name="cancel_end">Keep route</string>
     <string name="confirm_end">Confirm end of route</string>
     <string name="resize">Resize joystick</string>

@@ -2,11 +2,11 @@
 
 [**下载 APK**](https://github.com/Kcorena/Northstar/releases/latest) · [English](README.en.md) · [从源码构建](#从源码构建) · [反馈问题](https://github.com/Kcorena/Northstar/issues)
 
-[![Latest release](https://img.shields.io/github/v/release/Kcorena/Northstar?label=APK&color=08785F)](https://github.com/Kcorena/Northstar/releases/latest) ![Android 9+](https://img.shields.io/badge/Android-9%2B-17564B) ![ARM64](https://img.shields.io/badge/ABI-arm64--v8a-17564B) ![Root required](https://img.shields.io/badge/Root-required-164655)
+[![Latest release](https://img.shields.io/github/v/release/Kcorena/Northstar?label=APK&color=08785F)](https://github.com/Kcorena/Northstar/releases/latest) ![Android 9+](https://img.shields.io/badge/Android-9%2B-17564B) ![ARM64](https://img.shields.io/badge/ABI-arm64--v8a-17564B) ![Root optional](https://img.shields.io/badge/Root-optional-164655)
 
 **Northstar** 是一款带悬浮摇杆的 Android 虚拟定位应用。在地图上选个地点，就能把手机的位置设在那里。开始移动后，拨一下摇杆外圈，松手就能沿这个方向一直走。也可以提前画好路线，切到其他应用后让它按路线走。
 
-**需要已获取 Root 权限的 64 位 ARM 手机，系统为 Android 9 或更高版本。** 主要在 Android 16 上验证过。
+**支持 Android 9 及以上的 ARM64 手机，Root 可选。** 从 0.4.0 开始，可以直接使用 Android 自带的模拟定位。
 
 <table>
   <tr>
@@ -37,7 +37,12 @@
 
 ## 开始使用
 
-从 [Releases](https://github.com/Kcorena/Northstar/releases/latest) 下载并安装 APK。点「启动虚拟定位」，允许使用手机位置并授予 Root 权限。新会话从手机所在处开始，初始为暂停。手动停止后，再打开应用仍会保持关闭。要在其他应用里使用摇杆，还需允许「在其他应用上层显示」。
+从 [Releases](https://github.com/Kcorena/Northstar/releases/latest) 下载并安装 APK。点地图右上角的齿轮，打开「设置 → 定位模式」。
+
+- **免 Root**（新安装默认）　点「打开开发者选项」，在「选择模拟位置信息应用」里选中 Northstar。若没有[开发者选项](https://developer.android.com/studio/debug/dev-options?hl=zh-cn)，可在「关于手机」里连点 7 次版本号。回到应用后会显示授权状态。部分应用可能忽略模拟位置。
+- **Root 模式**　使用独立定位服务，按提示授予 Root 权限。已经用过 Root 定位的用户升级后保留此模式。
+
+切换前请先停止虚拟定位。选好模式后，回到地图点「启动虚拟定位」，允许使用手机位置。新会话从手机所在处开始，初始为暂停。手动停止后，再打开应用仍会保持关闭。要在其他应用里使用摇杆，还需允许「在其他应用上层显示」。
 
 **设置**　点搜索栏右侧的齿轮，可以切换语言、查看悬浮窗权限、进入系统应用信息页，或查看版本记录和 GitHub 项目。
 
@@ -93,9 +98,9 @@
 
 - 软件包名为 `com.kcorena.gpsjoystick`。公开版有独立签名。若已有同包名的本地测试版，请先导出收藏，签名不同的 APK 无法直接覆盖。
 - 打开地图需要网络。地图由 [MapLibre](https://maplibre.org/) 渲染，使用 [OpenFreeMap](https://openfreemap.org/) 的 Positron 底图，地图数据 © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)。输入时先匹配收藏，停顿 220 毫秒后通过 Android 系统地址服务查找建议。该服务可能联网，结果取决于设备。按键盘搜索键会向 [Nominatim](https://nominatim.openstreetmap.org/) 查询地址。坐标输入在本机解析。
-- Root 用于启动和停止虚拟定位，悬浮窗权限用于显示摇杆。以手机位置为起点时需要前台位置权限，允许精确位置后还可以接收卫星读数。起点会成为本机保存的虚拟坐标。查看该区域时会请求相应的地图瓦片。
+- 只有 Root 模式会请求 Root 权限。两种模式都需要悬浮窗权限才能在应用外显示摇杆。以手机位置为起点时需要前台位置权限，允许精确位置后还可以接收卫星读数。起点会成为本机保存的虚拟坐标。查看该区域时会请求相应的地图瓦片。
 - 归位时，Northstar 短暂释放系统定位源来获取新坐标，其他应用可能读到手机位置。若获取失败，虚拟点保留在原处，移动保持暂停。
-- 停止后，Northstar 会检查系统模拟定位源。其他应用可能仍显示旧位置。若手机反复返回上次的虚拟坐标，地图会提示等待。蓝点表示手机返回的新读数，无法保证其他应用也已更新。
+- 停止时，免 Root 模式会移除自己注册的 GPS 和网络模拟定位源。若中途取消了授权，请在开发者选项中重新选中 Northstar，再点「重试停止」。Root 模式还会检查系统定位源状态。其他应用可能仍显示旧位置。若手机反复返回上次的虚拟坐标，地图会提示等待。蓝点表示手机返回的新读数，无法保证其他应用也已更新。
 
 ## 后续计划
 

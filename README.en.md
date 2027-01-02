@@ -2,11 +2,11 @@
 
 [**Download APK**](https://github.com/Kcorena/Northstar/releases/latest) · [简体中文](README.md) · [Build from source](#build-from-source) · [Report an issue](https://github.com/Kcorena/Northstar/issues)
 
-[![Latest release](https://img.shields.io/github/v/release/Kcorena/Northstar?label=APK&color=08785F)](https://github.com/Kcorena/Northstar/releases/latest) ![Android 9+](https://img.shields.io/badge/Android-9%2B-17564B) ![ARM64](https://img.shields.io/badge/ABI-arm64--v8a-17564B) ![Root required](https://img.shields.io/badge/Root-required-164655)
+[![Latest release](https://img.shields.io/github/v/release/Kcorena/Northstar?label=APK&color=08785F)](https://github.com/Kcorena/Northstar/releases/latest) ![Android 9+](https://img.shields.io/badge/Android-9%2B-17564B) ![ARM64](https://img.shields.io/badge/ABI-arm64--v8a-17564B) ![Root optional](https://img.shields.io/badge/Root-optional-164655)
 
-**Northstar** is a mock location app for rooted Android phones. Pick a spot on the map to set your phone’s location. Start moving, turn the floating joystick to choose a heading, then lift your thumb. Northstar keeps going until you pause or turn again. You can also draw a route and follow it while using another app.
+**Northstar** is a mock location app for Android. Pick a spot on the map to set your phone’s location. Start moving, turn the floating joystick to choose a heading, then lift your thumb. Northstar keeps going until you pause or turn again. You can also draw a route and follow it while using another app.
 
-**Requires root, Android 9 or later and a 64-bit ARM device.** The app has been tested primarily on Android 16.
+**Android 9 or later · ARM64 · Root optional.** Version 0.4.0 adds support for Android’s built-in mock location setting.
 
 <table>
   <tr>
@@ -37,7 +37,12 @@ Select any GIF to view it on its own. These locally rendered demos use the 0.3.1
 
 ## Getting started
 
-Install the APK from [Releases](https://github.com/Kcorena/Northstar/releases/latest). Tap **Start session** to enable mock location and grant location and root access. Each new session starts paused at the phone’s current position. Once you stop a session, reopening Northstar won’t restart it. Allow it to display over other apps to use the floating joystick.
+Install the APK from [Releases](https://github.com/Kcorena/Northstar/releases/latest). Open **Settings → Location mode** from the gear on the map.
+
+- **Android · No root** is the default for new installs. Open [Developer options](https://developer.android.com/studio/debug/dev-options), tap **Select mock location app** and choose **Northstar**. If the menu is hidden, tap **Build number** seven times under **About phone**. Return to Northstar to check the selection. Some apps ignore mock locations.
+- **Root** keeps the separate location service. Grant root access when prompted. Existing installations that have used the root service keep this mode.
+
+Stop the current session before switching modes. Changing the mode or returning from Settings won’t start a session. On the map, tap **Start session** and grant foreground location access. Each new session starts paused at the phone’s current position. Once you stop a session, reopening Northstar won’t restart it. Allow it to display over other apps to use the floating joystick.
 
 **Settings** · Tap the gear beside the bookmark to change languages, check overlay access, open Android’s app info screen or view the release notes and GitHub project.
 
@@ -93,9 +98,9 @@ Northstar previews the counts before import, skips duplicates and saves each seg
 
 - The package ID is `com.kcorena.gpsjoystick`. Public releases have a dedicated signing key. If a local test build uses the same package ID, export your library first. Android cannot install an update signed with a different key.
 - The map needs an internet connection. [MapLibre](https://maplibre.org/) renders the Positron basemap from [OpenFreeMap](https://openfreemap.org/), with data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). Typing matches saved places immediately. After a 220 ms pause, Android’s geocoder supplies suggestions where available and may send the query over the network. The keyboard search key submits a separate search to [Nominatim](https://nominatim.openstreetmap.org/). Coordinates are parsed locally.
-- Northstar uses root to set the mock location and overlay permission for the joystick. Starting from the phone’s position requires foreground location access. Precise access enables satellite fixes. The starting point becomes the locally stored virtual position. Viewing the area requests the corresponding map tiles.
+- Only Root mode requests root access. The floating joystick needs overlay permission in either mode. Starting from the phone’s position requires foreground location access. Precise access enables satellite fixes. The starting point becomes the locally stored virtual position. Viewing the area requests the corresponding map tiles.
 - During a reset, Northstar briefly releases the system providers for a fresh fix. Other apps may receive the phone’s position. If no fix arrives, the virtual point stays where it was and movement remains paused.
-- Northstar checks the system mock providers on stop. Other apps may still show an old position. If the phone keeps reporting the last simulated point, Northstar waits for a new fix. The blue dot shows a device reading and cannot confirm that other apps have updated.
+- No-root mode removes its GPS and network test providers on stop. If access was revoked during a session, reselect Northstar in Developer options and tap **Retry stop**. Root mode also checks the system provider status. Other apps may still show an old position. If the phone keeps reporting the last simulated point, Northstar waits for a new fix. The blue dot shows a device reading and cannot confirm that other apps have updated.
 
 ## Roadmap
 
