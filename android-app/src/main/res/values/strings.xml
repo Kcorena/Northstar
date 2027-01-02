@@ -99,11 +99,11 @@
     <string name="bad_pass_count">Enter a whole number from 1 to 999.</string>
     <string name="finish_return">Finish this return pass and stop at the start.</string>
     <string name="finish_once">Stop at the end of the route.</string>
-    <string name="finish_start">Reverse at each end. Each direction counts as one pass. Finish at the start.</string>
-    <string name="finish_end">Reverse at each end. Each direction counts as one pass. Finish at the end.</string>
-    <string name="finish_restart">Jump back to the start after each pass. Stop at the end of the final pass.</string>
+    <string name="finish_start">Each way counts as one pass. Finish at\u00a0the\u00a0start.</string>
+    <string name="finish_end">Each way counts as one pass. Finish at\u00a0the\u00a0end.</string>
+    <string name="finish_restart">Jump back to the start between passes. Finish at\u00a0the\u00a0end.</string>
     <string name="finish_current">Stop after the current pass (%1$d).</string>
-    <string name="include_current">The total includes the current pass (%1$d).</string>
+    <string name="include_current">Pass\u00a0%1$d counts toward the\u00a0total.</string>
     <string name="plan_route">Plan route</string>
     <string name="direct">Go direct</string>
     <string name="multi">Multi-stop route</string>

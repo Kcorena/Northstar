@@ -45,13 +45,15 @@ Tap the status row or swipe down to hide the speed controls. Tap again or swipe 
 
 Northstar connects waypoints with straight lines. To follow a street, add points at turns or import an existing GPX track.
 
-Once you’re moving, open **Repeat** on the route card. **One pass from one end to the other counts as one trip.** Choose 1–999 trips, including the current one. You can change the count while moving or paused without losing your place.
+Open **Repeat** on the route card while moving or paused. **Each direction counts as one pass.** Choose 1–999 passes, including the current one. Changing the count keeps your place.
+
+To set this up before you start, open **Favorites → Routes**, tap the arrow beside a route and choose **Edit**. The mode buttons adjust to fit larger text. [See the Repeat dialog in 0.3.18](docs/media/en/repeat.png)
 
 | Mode | Example route A → B → C |
 | --- | --- |
 | Once (default) | Stop at C. |
-| Reverse, 3 trips | Walk from A through B to C, retrace the route to A, then walk to C again. |
-| Restart, 3 trips | Follow A → B → C three times. Jump back to A after the first two trips. |
+| Reverse, 3 passes | Walk from A through B to C, retrace the route to A, then walk to C again. |
+| Restart, 3 passes | Follow A → B → C three times. Jump back to A after the first two passes. |
 
 Tap the joystick center to pause or resume a route. The ring stays locked even when paused. To steer again, tap **End route** on the map, or tap the red square above the joystick and confirm with the white checkmark. Tap × or wait eight seconds to cancel.
 

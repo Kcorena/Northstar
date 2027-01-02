@@ -39,11 +39,11 @@ internal fun NorthstarDialog(
     KeepDialogClear()
     Dialog(onDismissRequest = dismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
-            modifier = Modifier.widthIn(max = 440.dp).fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
+            modifier = Modifier.widthIn(max = 440.dp).fillMaxWidth().padding(16.dp),
             shape = RoundedCornerShape(30.dp), color = Color(0xFFFAFFFC),
             border = BorderStroke(1.dp, Color(0xFFD5E7DE)), shadowElevation = 8.dp,
         ) {
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 20.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     DialBadge(icon = icon)
                     Spacer(Modifier.width(12.dp))

@@ -62,6 +62,48 @@ internal fun WalkOptions(plan: WalkPlan, status: WalkStatus, change: (WalkPlan) 
 }
 
 @Composable
+private fun WalkModePicker(mode: WalkMode, select: (WalkMode) -> Unit) {
+    val choices = WalkMode.entries
+    val regular = LocalTextStyle.current.copy(
+        fontSize = 14.sp, letterSpacing = 0.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center,
+    )
+    val compact = regular.copy(fontSize = 13.sp)
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val available = maxWidth - 8.dp
+        // Give longer labels room before falling back to a smaller style or a vertical list.
+        val widths = choices.map { textWidth(it.title, regular) + 14.dp }
+        val useCompact = widths.reduce { a, b -> a + b } > available
+        val minimums = if (useCompact) choices.map { textWidth(it.title, compact) + 14.dp } else widths
+        val spare = available - minimums.reduce { a, b -> a + b }
+        val stacked = spare < 0.dp
+        val track = Modifier.fillMaxWidth()
+            .background(Color(0xFFE8F2EC), if (stacked) RoundedCornerShape(24.dp) else CircleShape)
+            .padding(4.dp)
+        @Composable fun Option(choice: WalkMode, modifier: Modifier) {
+            val selected = mode == choice
+            PressSurface({ select(choice) }, modifier, shape = CircleShape,
+                color = if (selected) Pine else Color.Transparent) {
+                Box(Modifier.heightIn(min = 44.dp), contentAlignment = Alignment.Center) {
+                    Text(choice.title, style = if (useCompact && !stacked) compact else regular,
+                        color = if (selected) Color.White else Ink)
+                }
+            }
+        }
+        if (stacked) {
+            Column(track) { choices.forEach { Option(it, Modifier.fillMaxWidth()) } }
+        } else {
+            val equal = minimums.max() <= available / choices.size
+            Row(track) {
+                choices.forEachIndexed { i, choice ->
+                    val weight = if (equal) 1f else (minimums[i] + spare / choices.size).value
+                    Option(choice, Modifier.weight(weight))
+                }
+            }
+        }
+    }
+}
+
+@Composable
 internal fun WalkPlanDialog(
     plan: WalkPlan, dismiss: () -> Unit, name: String? = null, editing: Boolean = false,
     status: WalkStatus? = null, save: (String, WalkPlan) -> Unit,
@@ -86,17 +128,7 @@ internal fun WalkPlanDialog(
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = Ink))
             Spacer(Modifier.height(2.dp))
         }
-        Row(Modifier.fillMaxWidth().background(Color(0xFFE8F2EC), CircleShape).padding(4.dp)) {
-            WalkMode.entries.forEach { choice ->
-                val selected = mode == choice
-                PressSurface({ mode = choice }, Modifier.weight(1f), shape = CircleShape,
-                    color = if (selected) Pine else Color.Transparent) {
-                    Box(Modifier.heightIn(min = 44.dp), contentAlignment = Alignment.Center) {
-                        Text(choice.title, color = if (selected) Color.White else Ink, fontWeight = FontWeight.Medium)
-                    }
-                }
-            }
-        }
+        WalkModePicker(mode) { mode = it }
         if (repeat) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(tr(R.string.total_passes), Modifier.weight(1f), color = Ink)

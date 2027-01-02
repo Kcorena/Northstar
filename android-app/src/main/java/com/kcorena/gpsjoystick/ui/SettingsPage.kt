@@ -124,8 +124,8 @@ private fun SettingsRow(icon: Int, title: String, detail: String? = null, extern
             Box(Modifier.size(38.dp).background(Color(0xFFE5F4ED), CircleShape), contentAlignment = Alignment.Center) {
                 Icon(painterResource(icon), null, Modifier.size(21.dp), tint = Pine)
             }
-            Column(Modifier.weight(1f).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(title, color = Ink, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium)
+            Column(Modifier.weight(1f).padding(start = 12.dp, end = 5.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(title, color = Ink, fontSize = 16.sp, letterSpacing = 0.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium)
                 if (detail != null) Text(detail, color = Muted, fontSize = 13.sp, lineHeight = 18.sp)
             }
             Icon(painterResource(if (external) R.drawable.ic_external else R.drawable.ic_disclose), null,

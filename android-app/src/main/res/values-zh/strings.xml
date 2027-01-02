@@ -13,7 +13,7 @@
     <string name="language">语言</string>
     <string name="language_setting">语言设置</string>
     <string name="follow_system">跟随系统</string>
-    <string name="language_hint">仅更改 Northstar 的显示语言。</string>
+    <string name="language_hint">仅更改本应用的语言。</string>
     <string name="done">完成</string>
     <string name="newest">最近收藏</string>
     <string name="oldest">最早收藏</string>
@@ -98,8 +98,8 @@
     <string name="bad_pass_count">请输入 1 至 999 的整数。</string>
     <string name="finish_return">走完当前回程后停在起点。</string>
     <string name="finish_once">走到终点后停止。</string>
-    <string name="finish_start">单程计一趟，最后停在起点。</string>
-    <string name="finish_end">单程计一趟，最后停在终点。</string>
+    <string name="finish_start">单程算一趟，停在起点。</string>
+    <string name="finish_end">单程算一趟，停在终点。</string>
     <string name="finish_restart">到终点后传回起点重走。最后一趟停在终点。</string>
     <string name="finish_current">当前第 %1$d 趟，走完本趟即停止。</string>
     <string name="include_current">总趟数包含当前第 %1$d 趟。</string>
