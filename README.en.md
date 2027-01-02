@@ -39,7 +39,7 @@ Select any GIF to view it on its own. These locally rendered demos use the 0.3.1
 
 Install the APK from [Releases](https://github.com/Kcorena/Northstar/releases/latest). Choose a mode on first launch or tap **Set up later** to browse the map. Open **Settings → Location mode** from the gear on the map to check again.
 
-- **Android · No root** is the default for new installs. Open [Developer options](https://developer.android.com/studio/debug/dev-options), tap **Select mock location app** and choose **Northstar**. If the menu is hidden, tap **Build number** seven times under **About phone**. Return to Northstar to check the selection. Some apps ignore mock locations.
+- **Android · No root** is the default for new installs. Tap [Developer options](https://developer.android.com/studio/debug/dev-options). On supported phones, Settings scrolls to **Select mock location app** and highlights it. If you don’t see it, scroll down to **Location**. Tap the row, choose **Northstar**, then return to check access. To enable Developer options, tap **Build number** seven times under **About phone**. Some apps ignore mock locations.
 - **Root** runs a separate location service on rooted phones. Northstar suggests this mode if it finds an executable `su` and Android mock access is still off. The check never runs `su` or requests access. Select Root and start a session to request access.
 
 Stop the current session before switching modes. Changing the mode or returning from Settings won’t start a session. On the map, tap **Start session** and grant foreground location access. Each new session starts paused at the phone’s current position. Once you stop a session, reopening Northstar won’t restart it. Allow it to display over other apps to use the floating joystick.

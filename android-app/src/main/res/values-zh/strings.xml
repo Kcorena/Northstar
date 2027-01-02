@@ -17,6 +17,10 @@
     <string name="mode_root_hint">独立定位服务，需授予 Root 权限。</string>
     <string name="mode_locked">请先停止虚拟定位，再切换模式。</string>
     <string name="mock_permission">在开发者选项的「选择模拟位置信息应用」里选中 Northstar。</string>
+    <string name="mock_settings_path">选择模拟位置信息应用 → %1$s</string>
+    <string name="mock_section">位置</string>
+    <string name="mock_find">没有高亮？往下找「%1$s」分组。</string>
+    <string name="developer_unavailable">请手动打开开发者选项，找到「%1$s」分组。</string>
     <string name="developer_manual">未开启？在「关于手机」中连点 7 次版本号。</string>
     <string name="open_developer">打开开发者选项</string>
     <string name="mock_ready">已授权 Northstar 模拟位置。</string>

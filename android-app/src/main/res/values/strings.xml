@@ -17,6 +17,10 @@
     <string name="mode_root_hint">Runs a separate service with root access.</string>
     <string name="mode_locked">Stop mock location before switching modes.</string>
     <string name="mock_permission">In Developer options, choose Northstar under “Select mock location app”.</string>
+    <string name="mock_settings_path">Select mock location app → %1$s</string>
+    <string name="mock_section">Location</string>
+    <string name="mock_find">No highlight? Scroll down to “%1$s”.</string>
+    <string name="developer_unavailable">Open Developer options manually and scroll down to “%1$s”.</string>
     <string name="developer_manual">To unlock Developer options, tap Build number seven times in About phone.</string>
     <string name="open_developer">Developer options</string>
     <string name="mock_ready">Northstar can now mock locations.</string>

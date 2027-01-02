@@ -1,8 +1,5 @@
 package com.kcorena.gpsjoystick.ui
 
-import android.content.ActivityNotFoundException
-import android.content.Intent
-import android.provider.Settings
 import android.widget.Toast
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -72,13 +69,10 @@ internal fun LocationModeDialog(dismiss: () -> Unit) {
         else -> detected
     }
     fun openOptions() {
-        try {
-            context.startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
-        } catch (_: ActivityNotFoundException) {
-            Toast.makeText(context, tr(R.string.developer_manual), Toast.LENGTH_LONG).show()
-        } catch (_: SecurityException) {
-            Toast.makeText(context, tr(R.string.developer_manual), Toast.LENGTH_LONG).show()
-        }
+        val opened = openMockLocationSettings { context.startActivity(it) }
+        val labels = MockLocationLabels(context)
+        val hint = if (opened) labels.fullPath else tr(R.string.developer_unavailable, labels.section)
+        Toast.makeText(context, hint, Toast.LENGTH_LONG).show()
     }
     LocationModeContent(mode, allowed, locked, app::chooseMode, ::openOptions, dismiss, root)
 }
@@ -132,7 +126,12 @@ internal fun LocationModeContent(
         }
         if (locked) Text(tr(R.string.mode_locked), color = Ink)
         if (needsSetup) {
-            Text(tr(R.string.mock_permission), color = Ink)
+            val context = LocalContext.current
+            val labels = remember(context, androidx.compose.ui.platform.LocalConfiguration.current) {
+                MockLocationLabels(context)
+            }
+            Text(labels.path, color = Ink, fontWeight = FontWeight.Medium)
+            Text(tr(R.string.mock_find, labels.section), fontSize = 13.sp, lineHeight = 19.sp)
             Text(tr(R.string.developer_manual), fontSize = 13.sp, lineHeight = 19.sp)
         }
     }
