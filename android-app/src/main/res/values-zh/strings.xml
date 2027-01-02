@@ -1,5 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="settings">设置</string>
+    <string name="permissions">权限</string>
+    <string name="overlay_access">悬浮窗权限</string>
+    <string name="overlay_on">允许显示悬浮摇杆</string>
+    <string name="overlay_off">未允许显示悬浮摇杆</string>
+    <string name="app_settings">应用信息与权限</string>
+    <string name="about_app">关于 Northstar</string>
+    <string name="release_notes">版本记录</string>
+    <string name="project_page">GitHub 项目主页</string>
+    <string name="open_error">无法打开，请检查系统设置或浏览器</string>
     <string name="language">语言</string>
     <string name="language_setting">语言设置</string>
     <string name="follow_system">跟随系统</string>

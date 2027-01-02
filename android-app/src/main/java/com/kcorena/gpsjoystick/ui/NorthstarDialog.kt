@@ -55,17 +55,30 @@ internal fun NorthstarDialog(
                             verticalArrangement = Arrangement.spacedBy(8.dp), content = body)
                     }
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    ActionButton(
-                        dismiss, Modifier.weight(1f).heightIn(min = 48.dp),
-                        color = Color(0xFFE5F1EA), ink = Pine,
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
-                    ) { Text(cancel) }
-                    if (action != null) ActionButton(
-                        confirm, Modifier.weight(1.48f).heightIn(min = 48.dp), enabled = enabled,
-                        color = if (destructive) Color(0xFFB13E30) else Pine,
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
-                    ) { Text(action) }
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val style = MaterialTheme.typography.labelLarge
+                    val left = textWidth(cancel, style) + 20.dp
+                    val right = textWidth(action.orEmpty(), style) + 20.dp
+                    @Composable fun CancelButton(modifier: Modifier) {
+                        ActionButton(dismiss, modifier, color = Color(0xFFE5F1EA), ink = Pine) { Text(cancel) }
+                    }
+                    @Composable fun ConfirmButton(modifier: Modifier) {
+                        ActionButton(confirm, modifier, enabled = enabled,
+                            color = if (destructive) Color(0xFFB13E30) else Pine) { Text(action.orEmpty()) }
+                    }
+                    if (action == null) CancelButton(Modifier.fillMaxWidth())
+                    else if (left + right + 10.dp > maxWidth) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            ConfirmButton(Modifier.fillMaxWidth())
+                            CancelButton(Modifier.fillMaxWidth())
+                        }
+                    } else {
+                        val free = maxWidth - 10.dp
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            CancelButton(Modifier.width((free * .4f).coerceIn(left, maxOf(left, free - right))))
+                            ConfirmButton(Modifier.weight(1f))
+                        }
+                    }
                 }
             }
         }

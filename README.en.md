@@ -8,15 +8,17 @@
 
 **Requires root, Android 9 or later and a 64-bit ARM device.** The app has been tested primarily on Android 16.
 
-**Language** · Tap the globe next to the bookmark in the search bar. Choose **System default**, **English** or **简体中文**. Northstar uses the first supported language in your device preferences and falls back to English. Address searches prefer your chosen language. Map labels depend on the map provider.
+**Settings** · Tap the gear beside the bookmark to change languages, check overlay access, open Android’s app info screen or view the release notes and GitHub project.
+
+Under **Language**, choose **System default**, **English** or **简体中文**. Northstar uses the first supported language in your device preferences and falls back to English. Address searches prefer your chosen language. Map labels depend on the map provider.
 
 | Steer and adjust speed | Teleport, then stop | Preview a saved route |
 | :---: | :---: | :---: |
 | [![Turn the ring and change speed](docs/media/en/joystick.gif)](docs/media/en/map.png) | [![The pin becomes the virtual position. Stopping returns to the blue device dot.](docs/media/en/teleport.gif)](docs/media/en/pin.png) | [![Seven waypoints along Darling Harbour](docs/media/en/route.png)](docs/media/en/route.png) |
 
-Locally rendered with the 0.3.16 interface, sample locations and a static map of Sydney. The teleport demo skips confirmation and the wait for a location fix.
+Locally rendered with the 0.3.17 interface, sample locations and a static map of Sydney. The teleport demo skips confirmation and the wait for a location fix.
 
-[Joystick](docs/media/en/map.png) · [Selected point](docs/media/en/pin.png) · [Device location](docs/media/en/device.png) · [Saved places](docs/media/en/library.png) · [Map credits](#installation-and-data)
+[Joystick](docs/media/en/map.png) · [Selected point](docs/media/en/pin.png) · [Device location](docs/media/en/device.png) · [Saved places](docs/media/en/library.png) · [Settings](docs/media/en/settings.png) · [Map credits](#installation-and-data)
 
 ## Getting started
 

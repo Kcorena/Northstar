@@ -100,12 +100,7 @@ internal fun LibraryPage(
 
     Surface(Modifier.fillMaxSize(), color = Color(0xFFFBFDFB)) {
         Column(Modifier.safeDrawingPadding().imePadding().padding(horizontal = 16.dp)) {
-            Row(Modifier.fillMaxWidth().heightIn(min = 60.dp), verticalAlignment = Alignment.CenterVertically) {
-                ToolIcon(R.drawable.ic_back, tr(R.string.back_map), onClose)
-                Text(tr(R.string.favorites), Modifier.weight(1f), fontWeight = FontWeight.SemiBold, color = Ink, fontSize = 21.sp)
-                FileAction(R.drawable.ic_import, tr(R.string.import_file), onImport)
-                FileAction(R.drawable.ic_export, tr(R.string.export_file)) { exporting = true }
-            }
+            LibraryHeader(onClose, onImport) { exporting = true }
             Row(Modifier.fillMaxWidth().background(Color(0xFFEAF2ED), RoundedCornerShape(16.dp))
                 .heightIn(min = 48.dp).padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(painterResource(R.drawable.ic_search), null, Modifier.size(19.dp), tint = Muted)
@@ -119,22 +114,29 @@ internal fun LibraryPage(
             }
             Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 TabButton(tr(R.string.places), places.size, !showRoutes) { showRoutes = false }
-                Spacer(Modifier.width(16.dp))
+                Spacer(Modifier.width(12.dp))
                 TabButton(tr(R.string.routes), walks.size, showRoutes) { showRoutes = true }
                 Spacer(Modifier.weight(1f))
                 Box {
                     ToolIcon(R.drawable.ic_sort, tr(R.string.sort_order, tr(order.label)), { sorting = true })
-                    DropdownMenu(sorting, { sorting = false }, shape = RoundedCornerShape(20.dp), containerColor = Mist) {
+                    val menuStyle = MaterialTheme.typography.bodyLarge
+                    val longest = LibraryOrder.entries.maxOf { textWidth(tr(it.label), menuStyle) }
+                    // Reserve the checkmark on every row, independent of the active sort.
+                    DropdownMenu(sorting, { sorting = false }, modifier = Modifier.width((longest + 72.dp).coerceAtLeast(172.dp)),
+                        shape = RoundedCornerShape(20.dp), containerColor = Mist) {
                         LibraryOrder.entries.forEach { item ->
                             PressSurface({
                                 order = item
                                 prefs.edit().putString("order", item.name).apply()
                                 sorting = false
-                            }, Modifier.padding(horizontal = 6.dp).width(144.dp)) {
-                                Row(Modifier.heightIn(min = 48.dp).padding(horizontal = 12.dp),
+                            }, Modifier.padding(horizontal = 6.dp).fillMaxWidth()) {
+                                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically) {
-                                    Text(tr(item.label), Modifier.weight(1f), color = if (order == item) Pine else Ink)
-                                    if (item == order) Text("✓", color = Pine)
+                                    Text(tr(item.label), Modifier.weight(1f), style = menuStyle, color = if (order == item) Pine else Ink)
+                                    Spacer(Modifier.width(10.dp))
+                                    Box(Modifier.size(21.dp)) {
+                                        if (item == order) Icon(painterResource(R.drawable.ic_confirm), null, tint = Pine)
+                                    }
                                 }
                             }
                         }
@@ -232,11 +234,41 @@ private fun LibraryRow(
 }
 
 @Composable
-private fun FileAction(icon: Int, label: String, click: () -> Unit) {
+private fun LibraryHeader(close: () -> Unit, onImport: () -> Unit, onExport: () -> Unit) {
+    val title = tr(R.string.favorites)
+    val titleStyle = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold, fontSize = 21.sp)
+    val fileStyle = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, lineHeight = 15.sp)
+    val load = tr(R.string.import_file)
+    val save = tr(R.string.export_file)
+    val required = 48.dp + textWidth(title, titleStyle) + 12.dp +
+        textWidth(load, fileStyle).coerceAtLeast(52.dp) + 24.dp + textWidth(save, fileStyle).coerceAtLeast(52.dp)
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val split = required > maxWidth
+        @Composable fun Actions() {
+            FileAction(R.drawable.ic_import, load, fileStyle, onImport)
+            Spacer(Modifier.width(10.dp))
+            VerticalDivider(Modifier.height(24.dp), color = Color(0xFFC9DFD6))
+            Spacer(Modifier.width(10.dp))
+            FileAction(R.drawable.ic_export, save, fileStyle, onExport)
+        }
+        Column {
+            Row(Modifier.fillMaxWidth().heightIn(min = 60.dp), verticalAlignment = Alignment.CenterVertically) {
+                ToolIcon(R.drawable.ic_back, tr(R.string.back_map), close)
+                Text(title, Modifier.weight(1f), style = titleStyle, color = Ink)
+                if (!split) Actions()
+            }
+            if (split) Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically) { Actions() }
+        }
+    }
+}
+
+@Composable
+private fun FileAction(icon: Int, label: String, style: androidx.compose.ui.text.TextStyle, click: () -> Unit) {
     PressSurface(click, Modifier.widthIn(min = 52.dp).heightIn(min = 48.dp)) {
         Column(Modifier.padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(painterResource(icon), null, tint = Pine, modifier = Modifier.size(21.dp))
-            Text(label, fontSize = 11.sp, lineHeight = 14.sp, color = Pine)
+            Text(label, style = style, color = Pine)
         }
     }
 }

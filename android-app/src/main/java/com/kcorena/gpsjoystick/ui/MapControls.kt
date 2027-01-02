@@ -140,8 +140,8 @@ internal fun PlaceSearch(
     modifier: Modifier = Modifier,
     onSuggest: (String) -> Unit = {},
 ) {
-    var languageOpen by remember { mutableStateOf(false) }
-    if (languageOpen) LanguageDialog { languageOpen = false }
+    var settingsOpen by rememberSaveable { mutableStateOf(false) }
+    if (settingsOpen) SettingsPage { settingsOpen = false }
     var query by rememberSaveable { mutableStateOf("") }
     var editing by rememberSaveable { mutableStateOf(false) }
     val focus = LocalFocusManager.current
@@ -198,7 +198,7 @@ internal fun PlaceSearch(
                     }
                     VerticalDivider(Modifier.height(21.dp))
                     ToolIcon(R.drawable.ic_save, tr(R.string.open_library), onLibrary)
-                    ToolIcon(R.drawable.ic_language, tr(R.string.language_setting), { languageOpen = true })
+                    ToolIcon(R.drawable.ic_settings, tr(R.string.settings), { settingsOpen = true })
                     Spacer(Modifier.width(4.dp))
                 }
             }
@@ -356,12 +356,16 @@ internal fun StatusCard(
                         val surface by animateColorAsState(
                             if (overlayVisible) Color(0xFFBAEAD6) else Color(0xFFE6F2EB), tween(150), label = "Joystick",
                         )
+                        val showIcon = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width >=
+                            with(LocalDensity.current) { 356.dp.toPx() * fontScale }
                         if (real) {
                             ActionButton(onDevice, Modifier.weight(1f).heightIn(min = 48.dp),
                                 color = Color(0xFFE1EEFD), ink = DeviceBlue,
                                 contentPadding = PaddingValues(horizontal = 6.dp)) {
-                                Icon(painterResource(R.drawable.ic_real_position), null, Modifier.size(18.dp))
-                                Spacer(Modifier.width(5.dp))
+                                if (showIcon) {
+                                    Icon(painterResource(R.drawable.ic_real_position), null, Modifier.size(18.dp))
+                                    Spacer(Modifier.width(5.dp))
+                                }
                                 Text(tr(R.string.device_position))
                             }
                         } else if (enabled && !stopping && !failed) ActionButton(
@@ -369,8 +373,7 @@ internal fun StatusCard(
                             color = surface, ink = Ink,
                             contentPadding = PaddingValues(horizontal = 6.dp),
                         ) {
-                            val width = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width
-                            if (width >= with(LocalDensity.current) { 356.dp.toPx() * fontScale }) {
+                            if (showIcon) {
                                 Icon(painterResource(R.drawable.ic_dial), null, Modifier.size(18.dp))
                                 Spacer(Modifier.width(5.dp))
                             }

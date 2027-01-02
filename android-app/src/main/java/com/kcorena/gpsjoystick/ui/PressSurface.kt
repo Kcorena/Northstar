@@ -24,6 +24,15 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
+
+@Composable
+internal fun textWidth(label: String, style: TextStyle): androidx.compose.ui.unit.Dp {
+    val width = rememberTextMeasurer().measure(label, style, softWrap = false).size.width
+    return with(LocalDensity.current) { width.toDp() }
+}
 
 // Keep layout and hit testing fixed. Only the two drawing layers move.
 @Composable
@@ -108,7 +117,7 @@ internal fun ActionButton(
 ) {
     PressSurface(onClick, modifier.heightIn(min = 48.dp), enabled, CircleShape, color) {
         CompositionLocalProvider(LocalContentColor provides ink) {
-            ProvideTextStyle(MaterialTheme.typography.labelLarge) {
+            ProvideTextStyle(MaterialTheme.typography.labelLarge.copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center)) {
                 Row(Modifier.padding(contentPadding), horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically, content = content)
             }

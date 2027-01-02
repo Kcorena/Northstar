@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -123,7 +124,9 @@ internal fun PointActionPanel(
     onDirect: () -> Unit, onMulti: () -> Unit, onFavorite: () -> Unit,
 ) {
     androidx.activity.compose.BackHandler(onBack = onDismiss)
-    val maxHeight = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * .44f).dp
+    val screen = LocalConfiguration.current
+    val compact = screen.screenWidthDp < 340 * screen.fontScale
+    val maxHeight = (screen.screenHeightDp * (.44f * screen.fontScale).coerceIn(.44f, .68f)).dp
     Surface(
         modifier.widthIn(max = 510.dp).fillMaxWidth().heightIn(max = maxHeight),
         shape = RoundedCornerShape(28.dp), color = Mist, shadowElevation = 6.dp,
@@ -131,8 +134,10 @@ internal fun PointActionPanel(
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 10.dp, bottom = 16.dp)) {
             PanelGrip()
             Row(verticalAlignment = Alignment.CenterVertically) {
-                DialBadge()
-                Spacer(Modifier.width(12.dp))
+                if (!compact) {
+                    DialBadge()
+                    Spacer(Modifier.width(12.dp))
+                }
                 Column(Modifier.weight(1f)) {
                     Text(tr(R.string.selected_place), color = Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                     Text(tr(R.string.away, routeDistance(listOf(currentPoint, point))), color = Pine, fontSize = 13.sp)
@@ -149,9 +154,13 @@ internal fun PointActionPanel(
                         shape = RoundedCornerShape(18.dp), color = Color(0xFFE6F2EB)) {
                         Row(Modifier.heightIn(min = 54.dp).padding(horizontal = 8.dp, vertical = 6.dp),
                             horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                            RouteGlyph(multi)
-                            Spacer(Modifier.width(8.dp))
-                            Text(if (multi) tr(R.string.plan_route) else tr(R.string.direct), color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                            if (!compact) {
+                                RouteGlyph(multi)
+                                Spacer(Modifier.width(8.dp))
+                            }
+                            Text(if (multi) tr(R.string.plan_route) else tr(R.string.direct), color = Ink,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                fontSize = 14.sp, fontWeight = FontWeight.Medium)
                         }
                     }
                 }
@@ -168,7 +177,9 @@ internal fun SavedRoutePanel(
     onMapSpace: (Int) -> Unit, onFit: () -> Unit, modifier: Modifier = Modifier,
 ) {
     androidx.activity.compose.BackHandler(onBack = onBack)
-    val limit = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * .45f).dp
+    val screen = LocalConfiguration.current
+    val compact = screen.screenWidthDp < 340 * screen.fontScale
+    val limit = (screen.screenHeightDp * (.45f * screen.fontScale).coerceIn(.45f, .62f)).dp
     val distance = remember(route) { routeDistance(route.points) }
     Surface(
         modifier.widthIn(max = 530.dp).fillMaxWidth().heightIn(max = limit)
@@ -177,8 +188,11 @@ internal fun SavedRoutePanel(
     ) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                DialBadge(route.points.size > 2)
-                Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                if (!compact) {
+                    DialBadge(route.points.size > 2)
+                    Spacer(Modifier.width(10.dp))
+                }
+                Column(Modifier.weight(1f)) {
                     Text(tr(R.string.preview), color = Pine, fontSize = 13.sp)
                     Text(route.name, color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 17.sp,
                         maxLines = 2, overflow = TextOverflow.Ellipsis)

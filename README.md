@@ -8,15 +8,17 @@
 
 **需要已获取 Root 权限的 64 位 ARM 手机，系统为 Android 9 或更高版本。** 主要在 Android 16 上验证过。
 
-**切换语言**　点搜索栏右侧的地球图标，选择「跟随系统」「简体中文」或「English」。默认按系统语言列表的顺序匹配中文或英文，都不匹配时用英文。搜索会优先请求所选语言的地址，地图地名由底图提供。
+**设置**　点搜索栏右侧的齿轮，可以切换语言、查看悬浮窗权限、进入系统应用信息页，或查看版本记录和 GitHub 项目。
+
+在「语言」里选择「跟随系统」「简体中文」或「English」。默认按系统语言列表的顺序匹配中文或英文，都不匹配时用英文。搜索会优先请求所选语言的地址，地图地名由底图提供。
 
 | 摇杆转向与调速 | 图钉传送与停止定位 | 收藏路线预览 |
 | :---: | :---: | :---: |
 | [![拨动外圈转向，再拖动速度条](docs/media/joystick.gif)](docs/media/map.png) | [![图钉收成绿色虚拟点，停止后地图回到蓝色的手机位置](docs/media/teleport.gif)](docs/media/pin.png) | [![达令港东岸七点路线，往返四趟](docs/media/route.png)](docs/media/route.png) |
 
-画面用 0.3.16 版界面、悉尼示例地点和静态底图在本地模拟生成。传送演示略去了确认和等待定位的过程。
+画面用 0.3.17 版界面、悉尼示例地点和静态底图在本地模拟生成。传送演示略去了确认和等待定位的过程。
 
-[悬浮摇杆](docs/media/map.png) · [选中地点](docs/media/pin.png) · [真实位置](docs/media/device.png) · [我的收藏](docs/media/library.png) · [地图来源](#安装与数据)
+[悬浮摇杆](docs/media/map.png) · [选中地点](docs/media/pin.png) · [真实位置](docs/media/device.png) · [我的收藏](docs/media/library.png) · [设置](docs/media/settings.png) · [地图来源](#安装与数据)
 
 ## 开始使用
 
