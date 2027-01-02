@@ -8,21 +8,40 @@
 
 **Requires root, Android 9 or later and a 64-bit ARM device.** The app has been tested primarily on Android 16.
 
-**Settings** · Tap the gear beside the bookmark to change languages, check overlay access, open Android’s app info screen or view the release notes and GitHub project.
+<table>
+  <tr>
+    <th width="33%">Joystick gestures</th>
+    <th width="33%">Search and teleport</th>
+    <th width="33%">Draw a route</th>
+  </tr>
+  <tr>
+    <td align="center"><a href="docs/media/en/joystick.gif"><img src="docs/media/en/joystick.gif" width="280" alt="Pull the center, steer with the ring and drag the handle to move the dial"></a></td>
+    <td align="center"><a href="docs/media/en/teleport.gif"><img src="docs/media/en/teleport.gif" width="280" alt="Find Darling Harbour, confirm the jump, then stop the session"></a></td>
+    <td align="center"><a href="docs/media/en/multistop.gif"><img src="docs/media/en/multistop.gif" width="280" alt="Add stops along Darling Harbour, undo a point and place it again"></a></td>
+  </tr>
+  <tr>
+    <th width="33%">Reverse or restart</th>
+    <th width="33%">Save a place</th>
+    <th width="33%">Adjust speed</th>
+  </tr>
+  <tr>
+    <td align="center"><a href="docs/media/en/repeat.gif"><img src="docs/media/en/repeat.gif" width="280" alt="Compare repeat modes and apply four alternating passes"></a></td>
+    <td align="center"><a href="docs/media/en/favorites.gif"><img src="docs/media/en/favorites.gif" width="280" alt="Star a place, then reopen it from Favorites"></a></td>
+    <td align="center"><a href="docs/media/en/speed.gif"><img src="docs/media/en/speed.gif" width="280" alt="Drag the slider to change speed in 0.5 m/s steps"></a></td>
+  </tr>
+</table>
 
-Under **Language**, choose **System default**, **English** or **简体中文**. Northstar uses the first supported language in your device preferences and falls back to English. Address searches prefer your chosen language. Map labels depend on the map provider.
+Select any GIF to view it on its own. These locally rendered demos use the 0.3.18 UI, a static map of Sydney and sample search results. The wait for a location fix is omitted.
 
-| Steer and adjust speed | Teleport, then stop | Preview a saved route |
-| :---: | :---: | :---: |
-| [![Turn the ring and change speed](docs/media/en/joystick.gif)](docs/media/en/map.png) | [![The pin becomes the virtual position. Stopping returns to the blue device dot.](docs/media/en/teleport.gif)](docs/media/en/pin.png) | [![Seven waypoints along Darling Harbour](docs/media/en/route.png)](docs/media/en/route.png) |
-
-Locally rendered with the 0.3.17 interface, sample locations and a static map of Sydney. The teleport demo skips confirmation and the wait for a location fix.
-
-[Joystick](docs/media/en/map.png) · [Selected point](docs/media/en/pin.png) · [Device location](docs/media/en/device.png) · [Saved places](docs/media/en/library.png) · [Settings](docs/media/en/settings.png) · [Map credits](#installation-and-data)
+**Screenshots** · [Joystick](docs/media/en/map.png) · [Selected place](docs/media/en/pin.png) · [Device location](docs/media/en/device.png) · [Route preview](docs/media/en/route.png) · [Favorites](docs/media/en/library.png) · [Repeat](docs/media/en/repeat.png) · [Settings](docs/media/en/settings.png) · [Map credits](#installation-and-data)
 
 ## Getting started
 
 Install the APK from [Releases](https://github.com/Kcorena/Northstar/releases/latest). Tap **Start session** to enable mock location and grant location and root access. Each new session starts paused at the phone’s current position. Once you stop a session, reopening Northstar won’t restart it. Allow it to display over other apps to use the floating joystick.
+
+**Settings** · Tap the gear beside the bookmark to change languages, check overlay access, open Android’s app info screen or view the release notes and GitHub project.
+
+Under **Language**, choose **System default**, **English** or **简体中文**. Northstar uses the first supported language in your device preferences and falls back to English. Address searches prefer your chosen language. Map labels depend on the map provider.
 
 | To… | In the app |
 | --- | --- |

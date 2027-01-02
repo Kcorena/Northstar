@@ -8,21 +8,40 @@
 
 **需要已获取 Root 权限的 64 位 ARM 手机，系统为 Android 9 或更高版本。** 主要在 Android 16 上验证过。
 
-**设置**　点搜索栏右侧的齿轮，可以切换语言、查看悬浮窗权限、进入系统应用信息页，或查看版本记录和 GitHub 项目。
+<table>
+  <tr>
+    <th width="33%">摇杆按压与回弹</th>
+    <th width="33%">搜索地点并传送</th>
+    <th width="33%">多点路线</th>
+  </tr>
+  <tr>
+    <td align="center"><a href="docs/media/joystick.gif"><img src="docs/media/joystick.gif" width="280" alt="拉动中心、拨动外圈，再拖动六点手柄挪开摇杆"></a></td>
+    <td align="center"><a href="docs/media/teleport.gif"><img src="docs/media/teleport.gif" width="280" alt="搜索达令港，确认传送，停止虚拟定位后回到蓝点"></a></td>
+    <td align="center"><a href="docs/media/multistop.gif"><img src="docs/media/multistop.gif" width="280" alt="沿达令港点选途经点，撤销一次并重新选点"></a></td>
+  </tr>
+  <tr>
+    <th width="33%">往返与重走</th>
+    <th width="33%">收藏与查看</th>
+    <th width="33%">滑动调速</th>
+  </tr>
+  <tr>
+    <td align="center"><a href="docs/media/repeat.gif"><img src="docs/media/repeat.gif" width="280" alt="选择往返、调整趟数、对比重走后应用往返四趟"></a></td>
+    <td align="center"><a href="docs/media/favorites.gif"><img src="docs/media/favorites.gif" width="280" alt="点星标保存地点，从收藏列表重新在地图上查看"></a></td>
+    <td align="center"><a href="docs/media/speed.gif"><img src="docs/media/speed.gif" width="280" alt="拖动速度条，查看速度数值和滑块反馈"></a></td>
+  </tr>
+</table>
 
-在「语言」里选择「跟随系统」「简体中文」或「English」。默认按系统语言列表的顺序匹配中文或英文，都不匹配时用英文。搜索会优先请求所选语言的地址，地图地名由底图提供。
+点击动图可单独查看。以上为 0.3.18 界面在本地生成的演示，使用悉尼示例地点、静态底图和预设搜索结果，省略了等待定位的时间。
 
-| 摇杆转向与调速 | 图钉传送与停止定位 | 收藏路线预览 |
-| :---: | :---: | :---: |
-| [![拨动外圈转向，再拖动速度条](docs/media/joystick.gif)](docs/media/map.png) | [![图钉收成绿色虚拟点，停止后地图回到蓝色的手机位置](docs/media/teleport.gif)](docs/media/pin.png) | [![达令港东岸七点路线，往返四趟](docs/media/route.png)](docs/media/route.png) |
-
-画面用 0.3.17 版界面、悉尼示例地点和静态底图在本地模拟生成。传送演示略去了确认和等待定位的过程。
-
-[悬浮摇杆](docs/media/map.png) · [选中地点](docs/media/pin.png) · [真实位置](docs/media/device.png) · [我的收藏](docs/media/library.png) · [设置](docs/media/settings.png) · [地图来源](#安装与数据)
+**静态截图**　[悬浮摇杆](docs/media/map.png) · [选中地点](docs/media/pin.png) · [手机位置](docs/media/device.png) · [路线预览](docs/media/route.png) · [我的收藏](docs/media/library.png) · [循环设置](docs/media/repeat.png) · [设置](docs/media/settings.png) · [地图来源](#安装与数据)
 
 ## 开始使用
 
 从 [Releases](https://github.com/Kcorena/Northstar/releases/latest) 下载并安装 APK。点「启动虚拟定位」，允许使用手机位置并授予 Root 权限。新会话从手机所在处开始，初始为暂停。手动停止后，再打开应用仍会保持关闭。要在其他应用里使用摇杆，还需允许「在其他应用上层显示」。
+
+**设置**　点搜索栏右侧的齿轮，可以切换语言、查看悬浮窗权限、进入系统应用信息页，或查看版本记录和 GitHub 项目。
+
+在「语言」里选择「跟随系统」「简体中文」或「English」。默认按系统语言列表的顺序匹配中文或英文，都不匹配时用英文。搜索会优先请求所选语言的地址，地图地名由底图提供。
 
 | 想做什么 | 操作 |
 | --- | --- |
